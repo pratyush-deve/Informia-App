@@ -2,7 +2,9 @@ package com.pratyush.infoapp.ui.settings
 
 import android.app.Activity
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
@@ -89,6 +91,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pratyush.infoapp.data.settings.AppSettings
 import com.pratyush.infoapp.data.settings.AutoLockTimer
+import com.pratyush.infoapp.ui.settings.components.ReviewBottomSheet
+import com.pratyush.infoapp.ui.settings.components.ReviewCard
+import com.pratyush.infoapp.utils.PlayReviewHelper
+import com.pratyush.infoapp.utils.ReviewSender
 
 @Composable
 private fun settingsBackgroundBrush(): Brush {
@@ -127,6 +133,10 @@ fun SettingsScreen(
     var showAutoLockPicker by rememberSaveable { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
 
+    var showReviewSheet by rememberSaveable {
+        mutableStateOf(false)
+    }
+    val activity = LocalActivity.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -257,9 +267,50 @@ fun SettingsScreen(
                         subtitle = "Version, purpose, developer, and app philosophy",
                         onClick = onOpenAbout
                     )
+                    ReviewCard(
+                        onClick = {
+                            showReviewSheet = true
+                        }
+                    )
                 }
             }
         }
+    }
+
+    if (showReviewSheet) {
+
+        ReviewBottomSheet(
+            onDismiss = {
+                showReviewSheet = false
+            },
+            onSubmit = { rating, feedback ->
+
+                ReviewSender.sendReview(
+                    rating = rating,
+                    feedback = feedback
+                ) { success ->
+
+                    if (success) {
+                        if (rating >= 4) {
+                            activity?.let {
+
+                                PlayReviewHelper.launchReviewFlow(it)
+                            }
+                        }
+                    } else {
+                        (activity ?: return@sendReview).runOnUiThread {
+
+                            Toast.makeText(
+                                context,
+                                "No internet connection",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                    showReviewSheet = false
+                }
+            }
+        )
     }
 
     if (showSetupDialog) {

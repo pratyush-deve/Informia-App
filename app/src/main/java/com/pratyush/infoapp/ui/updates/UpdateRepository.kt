@@ -3,11 +3,14 @@ package com.pratyush.infoapp.ui.updates
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WorkspacePremium
@@ -91,8 +94,8 @@ class UpdateRepository private constructor(context: Context) {
 private fun currentInformiaUpdate(): UpdateVersion {
     return UpdateVersion(
         //for major updates change this manually
-        versionCode = 3L,
-        versionName = "1.2",
+        versionCode = 7L,
+        versionName = "1.6",
         title = "What's New in Informia",
         subtitle = "Your documents are now more private and secure than ever.",
         pages = listOf(
@@ -140,12 +143,31 @@ private fun currentInformiaUpdate(): UpdateVersion {
                 )
             ),
             UpdatePage(
+                title = "Feedback Improvements",
+                subtitle = "A smoother way to share reviews and suggestions.",
+                icon = Icons.Outlined.Star,
+                accentColor = Color(0xFFFFD54F),
+                kind = UpdatePageKind.Final,
+                features = listOf(
+                    UpdateFeature(
+                        "New in-app review flow",
+                        "Share ratings and feedback more easily.",
+                        Icons.Outlined.Star
+                    ),
+                    UpdateFeature(
+                        "Improved feedback experience",
+                        "Cleaner interactions and smoother submission flow.",
+                        Icons.Outlined.Feedback
+                    )
+                )
+            ),
+            UpdatePage(
                 title = "Your privacy matters.",
                 subtitle = "Informia is ready with stronger protection for your documents.",
                 icon = Icons.Outlined.Shield,
                 accentColor = Color(0xFFB794F4),
                 kind = UpdatePageKind.Final
-            )
+            ),
         )
     )
 }
