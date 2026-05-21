@@ -117,5 +117,5 @@ fun canShare(card: VaultCard): Boolean {
     val shareableKinds = setOf(CardType.DOCUMENT, CardType.CERTIFICATE)
     val shareableIcons = setOf("document", "certificate", "article", "badge")
     return (card.type in shareableKinds || card.iconKey in shareableIcons) &&
-        (card.imageUri != null || card.fields.any { it.value.isNotBlank() })
+        !card.imageUri.isNullOrBlank()
 }

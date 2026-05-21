@@ -105,11 +105,6 @@ fun VaultCardItem(
                     expanded = expanded,
                     rotation = rotation,
                     onEditCard = onEditCard,
-                    onShare = {
-                        card.imageUri?.let {
-                            shareFileExternally(context, Uri.parse(it))
-                        }
-                    },
                     tone = tone
                 )
                 CardMedia(
@@ -117,6 +112,15 @@ fun VaultCardItem(
                     expanded = expanded,
                     editablePreview = false,
                     onOpenPreview = onOpenPreview,
+                    onShare = if (canShare(card)) {
+                        {
+                            card.imageUri?.let {
+                                shareFileExternally(context, Uri.parse(it))
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     tone = tone
                 )
             }

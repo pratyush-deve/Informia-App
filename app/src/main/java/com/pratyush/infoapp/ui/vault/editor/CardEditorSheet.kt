@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,7 @@ fun CardEditorSheet(
 ) {
     val context = LocalContext.current
     var showAttachmentOptions by remember { mutableStateOf(false) }
+    var showReplaceConfirmation by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     val selectedImageUris = remember(context, state.imageUri) {
         val attachment = state.imageUri
@@ -105,6 +107,17 @@ fun CardEditorSheet(
             attachment.endsWith(".pdf", ignoreCase = true) -> emptyList()
             else -> decodeImageUriGroup(attachment)
         }
+    }
+
+    val isPdfSelected = remember(context, state.imageUri) {
+        val attachment = state.imageUri
+        val attachmentMimeType = attachment
+            ?.takeUnless(::isImageUriGroup)
+            ?.let { uriString ->
+                runCatching { context.contentResolver.getType(Uri.parse(uriString)) }.getOrNull()
+            }
+            .orEmpty()
+        !attachment.isNullOrBlank() && (attachmentMimeType.contains("pdf", ignoreCase = true) || attachment.endsWith(".pdf", ignoreCase = true))
     }
 
     fun appendImageUris(newUris: List<Uri>) {
@@ -285,7 +298,7 @@ fun CardEditorSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (state.type != CardType.PROFILE) {
+                if (state.type != CardType.PROFILE && !isPdfSelected) {
                     IconButton(onClick = { imagePicker.launch("image/*") }) {
                         Icon(Icons.Outlined.Add, contentDescription = "Add images")
                     }
@@ -294,14 +307,20 @@ fun CardEditorSheet(
             AttachmentChooserButton(
                 isProfile = state.type == CardType.PROFILE,
                 hasPreview = state.imageUri != null,
-                onChoose = { showAttachmentOptions = true },
+                onChoose = {
+                    if (isPdfSelected) {
+                        showReplaceConfirmation = true
+                    } else {
+                        showAttachmentOptions = true
+                    }
+                },
                 onRemove = { onImageChange(null) }
             )
             CardMedia(
                 card = previewCard,
                 expanded = true,
                 editablePreview = true,
-                onAddImages = if (state.type == CardType.PROFILE) null else {
+                onAddImages = if (state.type == CardType.PROFILE || isPdfSelected) null else {
                     { imagePicker.launch("image/*") }
                 },
                 onRemoveImage = { uriString ->
@@ -338,6 +357,53 @@ fun CardEditorSheet(
         }
     }
 
+    if (showReplaceConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showReplaceConfirmation = false },
+            shape = RoundedCornerShape(24.dp),
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.InsertDriveFile,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Replace PDF Document?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Text(
+                    text = "Are you sure you want to change or replace the currently attached PDF document? It can only be replaced by another PDF document, unless you remove the current attachment first.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showReplaceConfirmation = false
+                        showAttachmentOptions = true
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Replace")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReplaceConfirmation = false }) {
+                    Text(
+                        text = "Cancel",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        )
+    }
+
     if (showAttachmentOptions) {
         AttachmentOptionsSheet(
             isVisible = showAttachmentOptions,
@@ -364,7 +430,9 @@ fun CardEditorSheet(
                     }
                 }
             },
-            isProfile = state.type == CardType.PROFILE
+            isProfile = state.type == CardType.PROFILE,
+            hasImages = selectedImageUris.isNotEmpty(),
+            hasPdf = isPdfSelected
         )
     }
 }

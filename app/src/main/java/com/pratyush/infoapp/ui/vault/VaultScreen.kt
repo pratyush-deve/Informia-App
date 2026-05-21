@@ -27,6 +27,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -418,7 +419,6 @@ private fun VaultCardItem(
                     expanded = expanded,
                     rotation = rotation,
                     onEditCard = onEditCard,
-                    onShare = { shareCard(context, card) },
                     tone = tone
                 )
                 CardMedia(
@@ -426,6 +426,11 @@ private fun VaultCardItem(
                     expanded = expanded,
                     editablePreview = false,
                     onOpenPreview = onOpenPreview,
+                    onShare = if (canShare(card)) {
+                        { shareCard(context, card) }
+                    } else {
+                        null
+                    },
                     tone = tone
                 )
             }
@@ -455,7 +460,6 @@ private fun StandardCardHeader(
     expanded: Boolean,
     rotation: Float,
     onEditCard: () -> Unit,
-    onShare: () -> Unit,
     tone: CardTone
 ) {
     Row(
@@ -483,15 +487,6 @@ private fun StandardCardHeader(
                 contentDescription = "Edit card",
                 tint = tone.content
             )
-        }
-        if (canShare(card)) {
-            IconButton(onClick = onShare) {
-                Icon(
-                    imageVector = Icons.Outlined.Share,
-                    contentDescription = "Share card",
-                    tint = tone.content
-                )
-            }
         }
         Icon(
             imageVector = if (expanded) Icons.Outlined.Remove else Icons.Outlined.Add,
@@ -645,6 +640,7 @@ private fun CardMedia(
     expanded: Boolean,
     editablePreview: Boolean,
     onOpenPreview: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     tone: CardTone
 ) {
     val context = LocalContext.current
@@ -666,6 +662,7 @@ private fun CardMedia(
                     icon = previewIconFor(fileType),
                     label = fileType.chipLabel,
                     tone = tone,
+                    onShare = onShare,
                     onClick = onOpenPreview
                 )
             } else {
@@ -718,6 +715,29 @@ private fun CardMedia(
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
+                                if (!editablePreview && onShare != null) {
+                                    IconButton(
+                                        onClick = onShare,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                            .background(
+                                                tone.mediaLabelBackground,
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                tone.content.copy(alpha = 0.22f),
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Share,
+                                            contentDescription = "Share preview",
+                                            tint = tone.content
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -726,6 +746,7 @@ private fun CardMedia(
                                 icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
                                 label = if (editablePreview) "Selected PDF" else "PDF attached",
                                 subtitle = if (editablePreview) "" else "Tap to view",
+                                onShare = if (editablePreview) null else onShare,
                                 tone = tone
                             )
                         }
@@ -735,6 +756,7 @@ private fun CardMedia(
                                 icon = Icons.Outlined.Slideshow,
                                 label = if (editablePreview) "Selected Video" else "Video attached",
                                 subtitle = if (editablePreview) "" else "Tap to play",
+                                onShare = if (editablePreview) null else onShare,
                                 tone = tone
                             )
                         }
@@ -744,6 +766,7 @@ private fun CardMedia(
                                 icon = Icons.Outlined.Description,
                                 label = if (editablePreview) "Selected Audio" else "Audio attached",
                                 subtitle = if (editablePreview) "" else "Tap to play",
+                                onShare = if (editablePreview) null else onShare,
                                 tone = tone
                             )
                         }
@@ -753,6 +776,7 @@ private fun CardMedia(
                                 icon = Icons.Outlined.Notes,
                                 label = if (editablePreview) "Selected Text" else "Text file attached",
                                 subtitle = if (editablePreview) "" else "Tap to read",
+                                onShare = if (editablePreview) null else onShare,
                                 tone = tone
                             )
                         }
@@ -762,6 +786,7 @@ private fun CardMedia(
                                 icon = Icons.AutoMirrored.Outlined.InsertDriveFile,
                                 label = if (editablePreview) "Selected File" else "File attached",
                                 subtitle = if (editablePreview) "" else "Tap to open",
+                                onShare = if (editablePreview) null else onShare,
                                 tone = tone
                             )
                         }
@@ -778,6 +803,7 @@ private fun CollapsedPreviewButton(
     icon: ImageVector,
     label: String,
     tone: CardTone,
+    onShare: (() -> Unit)?,
     onClick: (() -> Unit)?
 ) {
     Row(
@@ -799,12 +825,34 @@ private fun CollapsedPreviewButton(
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = label,
+            modifier = Modifier.weight(1f),
             color = tone.content,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (onShare != null) {
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier
+                    .background(
+                        tone.mediaLabelBackground,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .border(
+                        1.dp,
+                        tone.content.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp)
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Share preview",
+                    tint = tone.content
+                )
+            }
+        }
     }
 }
 
@@ -824,6 +872,7 @@ private fun FileIconRow(
     icon: ImageVector,
     label: String,
     subtitle: String,
+    onShare: (() -> Unit)? = null,
     tone: CardTone
 ) {
     Row(
@@ -838,7 +887,7 @@ private fun FileIconRow(
             tint = tone.content
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
                 color = tone.content,
@@ -850,6 +899,27 @@ private fun FileIconRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = tone.secondary
+                )
+            }
+        }
+        if (onShare != null) {
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier
+                    .background(
+                        tone.mediaLabelBackground,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .border(
+                        1.dp,
+                        tone.content.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp)
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Share preview",
+                    tint = tone.content
                 )
             }
         }
@@ -1810,7 +1880,7 @@ private fun canShare(card: VaultCard): Boolean {
     val shareableKinds = setOf(CardType.DOCUMENT, CardType.CERTIFICATE)
     val shareableIcons = setOf("document", "certificate", "article", "badge")
     return (card.type in shareableKinds || card.iconKey in shareableIcons) &&
-        card.imageUri != null
+        !card.imageUri.isNullOrBlank()
 }
 
 private fun shareCard(context: Context, card: VaultCard) {

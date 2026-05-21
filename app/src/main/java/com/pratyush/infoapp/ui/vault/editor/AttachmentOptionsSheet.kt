@@ -31,7 +31,8 @@ fun AttachmentOptionsSheet(
     onDismiss: () -> Unit,
     onOptionSelected: (AttachmentOption) -> Unit,
     isProfile: Boolean,
-    hasImages: Boolean = false
+    hasImages: Boolean = false,
+    hasPdf: Boolean = false
 ) {
     if (isVisible) {
         ModalBottomSheet(
@@ -57,11 +58,23 @@ fun AttachmentOptionsSheet(
 
                 AttachmentOptionCard(
                     option = AttachmentOption.GALLERY,
-                    onClick = { onOptionSelected(AttachmentOption.GALLERY) }
+                    onClick = { onOptionSelected(AttachmentOption.GALLERY) },
+                    enabled = !hasPdf,
+                    subtitle = if (hasPdf) {
+                        "Images cannot be mixed with PDF document attachments"
+                    } else {
+                        AttachmentOption.GALLERY.subtitle
+                    }
                 )
                 AttachmentOptionCard(
                     option = AttachmentOption.CAMERA,
-                    onClick = { onOptionSelected(AttachmentOption.CAMERA) }
+                    onClick = { onOptionSelected(AttachmentOption.CAMERA) },
+                    enabled = !hasPdf,
+                    subtitle = if (hasPdf) {
+                        "Camera cannot be mixed with PDF document attachments"
+                    } else {
+                        AttachmentOption.CAMERA.subtitle
+                    }
                 )
                 AttachmentOptionCard(
                     option = AttachmentOption.FILES,

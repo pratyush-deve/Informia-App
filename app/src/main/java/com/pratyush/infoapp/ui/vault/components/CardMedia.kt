@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Notes
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,12 +76,11 @@ fun CardMedia(
     expanded: Boolean,
     editablePreview: Boolean,
     onOpenPreview: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onAddImages: (() -> Unit)? = null,
     onRemoveImage: ((String) -> Unit)? = null,
     tone: CardTone
 ) {
-    var aspectRatio by remember { mutableStateOf(1f) }
-
     val context = LocalContext.current
     val uriString = card.imageUri
     val imageUris = remember(uriString) { decodeImageUriGroup(uriString) }
@@ -95,15 +96,17 @@ fun CardMedia(
     }
     val fileType = remember(uri) { uri?.let { getFileType(context, it) } ?: FileType.UNKNOWN }
 
-    var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var pdfLoading by remember { mutableStateOf(false) }
-    var pdfError by remember { mutableStateOf(false) }
+    var aspectRatio by remember(uri) { mutableStateOf(1f) }
+    var pdfBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    var pdfLoading by remember(uri) { mutableStateOf(false) }
+    var pdfError by remember(uri) { mutableStateOf(false) }
     // Load PDF first page when fileType is PDF
     LaunchedEffect(uri) {
         if (fileType == FileType.PDF && uri != null) {
             pdfLoading = true
             pdfError = false
 
+            var calculatedRatio = 1f
             val bitmap = withContext(Dispatchers.IO) {
                 try {
                     val pfd = if (uri.scheme == "file") {
@@ -119,7 +122,7 @@ fun CardMedia(
                         PdfRenderer(it).use { renderer ->
                             if (renderer.pageCount > 0) {
                                 val page = renderer.openPage(0)
-                                aspectRatio = page.width.toFloat() / page.height.toFloat()
+                                calculatedRatio = page.width.toFloat() / page.height.toFloat()
 
                                 val bmp = Bitmap.createBitmap(
                                     page.width,
@@ -152,8 +155,14 @@ fun CardMedia(
                 }
             }
 
-            pdfBitmap = bitmap
-            pdfError = bitmap == null
+            if (bitmap != null) {
+                aspectRatio = calculatedRatio
+                pdfBitmap = bitmap
+                pdfError = false
+            } else {
+                pdfBitmap = null
+                pdfError = true
+            }
             pdfLoading = false
         }
     }
@@ -205,6 +214,7 @@ fun CardMedia(
                     pdfLoading = pdfLoading,
                     pdfError = pdfError,
                     tone = tone,
+                    onShare = onShare,
                     onClick = onOpenPreview
                 )
             } else {
@@ -236,7 +246,7 @@ fun CardMedia(
                                 )
                             }
 
-                            if (uri.toString().endsWith(".pdf", true)) {
+                             if (fileType == FileType.PDF) {
 
                                 when {
                                     pdfLoading -> {
@@ -326,6 +336,29 @@ fun CardMedia(
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
+                            if (!editablePreview && onShare != null) {
+                                IconButton(
+                                    onClick = onShare,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                        .background(
+                                            tone.mediaLabelBackground,
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            tone.content.copy(alpha = 0.22f),
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Share,
+                                        contentDescription = "Share preview",
+                                        tint = tone.content
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -412,6 +445,7 @@ private fun CollapsedPreviewButton(
     pdfLoading: Boolean,
     pdfError: Boolean,
     tone: CardTone,
+    onShare: (() -> Unit)?,
     onClick: (() -> Unit)?
 ) {
     val previewShape = RoundedCornerShape(12.dp)
@@ -474,12 +508,34 @@ private fun CollapsedPreviewButton(
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = label,
+            modifier = Modifier.weight(1f),
             color = tone.content,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (onShare != null) {
+            IconButton(
+                onClick = onShare,
+                modifier = Modifier
+                    .background(
+                        tone.mediaLabelBackground,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .border(
+                        1.dp,
+                        tone.content.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp)
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = "Share preview",
+                    tint = tone.content
+                )
+            }
+        }
     }
 }
 
