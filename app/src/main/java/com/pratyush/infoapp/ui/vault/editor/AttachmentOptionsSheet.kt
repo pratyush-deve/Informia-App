@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -20,8 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.CardDefaults
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.pratyush.infoapp.ui.vault.components.CardIconBubble
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,14 +36,16 @@ fun AttachmentOptionsSheet(
 ) {
     if (isVisible) {
         ModalBottomSheet(
-            onDismissRequest = onDismiss
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
                     text = "Select Attachment Source",
@@ -61,7 +63,7 @@ fun AttachmentOptionsSheet(
                     onClick = { onOptionSelected(AttachmentOption.GALLERY) },
                     enabled = !hasPdf,
                     subtitle = if (hasPdf) {
-                        "Images cannot be mixed with PDF document attachments"
+                        "Unavailable - This card already contains a PDF"
                     } else {
                         AttachmentOption.GALLERY.subtitle
                     }
@@ -71,7 +73,7 @@ fun AttachmentOptionsSheet(
                     onClick = { onOptionSelected(AttachmentOption.CAMERA) },
                     enabled = !hasPdf,
                     subtitle = if (hasPdf) {
-                        "Camera cannot be mixed with PDF document attachments"
+                        "Unavailable - This card already contains a PDF"
                     } else {
                         AttachmentOption.CAMERA.subtitle
                     }
@@ -81,7 +83,7 @@ fun AttachmentOptionsSheet(
                     onClick = { onOptionSelected(AttachmentOption.FILES) },
                     enabled = !hasImages,
                     subtitle = if (hasImages) {
-                        "Documents cannot be mixed with image attachments"
+                        "Unavailable - This card already contains image attachments"
                     } else if (isProfile) {
                         "Browse image files"
                     } else {
@@ -100,40 +102,50 @@ fun AttachmentOptionCard(
     enabled: Boolean = true,
     subtitle: String = option.subtitle
 ) {
-    ElevatedCard(
+    val containerColor = if (enabled) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
+    }
+
+    Surface(
         onClick = if (enabled) onClick else ({ }),
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (enabled) {
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.3f)
-            }
-        )
+        shape = RoundedCornerShape(16.dp),
+        color = containerColor,
+        tonalElevation = 1.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CardIconBubble(
                 icon = option.icon,
-                size = 48.dp,
-                iconTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                size = 40.dp,
+                iconTint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
             )
             Spacer(modifier = Modifier.width(14.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = option.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    )
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                )
+            }
+            if (enabled) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

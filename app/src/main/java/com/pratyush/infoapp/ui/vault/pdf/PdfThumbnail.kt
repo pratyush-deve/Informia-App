@@ -28,6 +28,7 @@ suspend fun generatePdfThumbnail(
                         (page.height * scale).toInt(),
                         Bitmap.Config.ARGB_8888
                     )
+                    bitmap.eraseColor(android.graphics.Color.WHITE)
 
                     page.render(
                         bitmap,

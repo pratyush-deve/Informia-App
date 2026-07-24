@@ -3,6 +3,7 @@ package com.pratyush.infoapp.ui.updates
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -94,80 +95,54 @@ class UpdateRepository private constructor(context: Context) {
 private fun currentInformiaUpdate(): UpdateVersion {
     return UpdateVersion(
         //for major updates change this manually
-        versionCode = 7L,
-        versionName = "1.6",
+        versionCode = 10L,
+        versionName = "2.1",
         title = "What's New in Informia",
-        subtitle = "Your documents are now more private and secure than ever.",
+        subtitle = "Organize your vault and enjoy a cleaner editing experience.",
         pages = listOf(
             UpdatePage(
-                title = "What's New in Informia",
-                subtitle = "Your documents are now more private and secure than ever.",
-                icon = Icons.Outlined.WorkspacePremium,
+                title = "Organize Cards Your Way",
+                subtitle = "Arrange your vault exactly how you like.",
+                icon = Icons.Default.Menu,
                 accentColor = Color(0xFF7DD3FC),
-                kind = UpdatePageKind.Welcome
-            ),
-            UpdatePage(
-                title = "App Lock",
-                subtitle = "Protect your private documents with PIN or biometric unlock.",
-                icon = Icons.Outlined.Lock,
-                accentColor = Color(0xFF6EE7B7),
-                kind = UpdatePageKind.AppLock,
-                features = listOf(
-                    UpdateFeature("PIN protection", "Keep Informia behind a private app PIN.", Icons.Outlined.Password),
-                    UpdateFeature("Biometric unlock", "Use fingerprint or face unlock when your device supports it.", Icons.Outlined.Fingerprint),
-                    UpdateFeature("Flexible access", "Choose one unlock method or keep both enabled.", Icons.Outlined.Security)
-                )
-            ),
-            UpdatePage(
-                title = "Smart Auto Lock",
-                subtitle = "Informia can lock itself after you leave the app.",
-                icon = Icons.Outlined.Timer,
-                accentColor = Color(0xFFFFC857),
-                kind = UpdatePageKind.AutoLock,
-                features = listOf(
-                    UpdateFeature("Auto-lock timer", "Pick the timeout that fits how you work.", Icons.Outlined.Timer),
-                    UpdateFeature("Safer multitasking", "Return from other apps without leaving documents exposed.", Icons.Outlined.Shield),
-                    UpdateFeature("Foreground protection", "Lock checks run when Informia comes back into view.", Icons.Outlined.Lock)
-                )
-            ),
-            UpdatePage(
-                title = "Hidden Recents Preview",
-                subtitle = "Keep sensitive content out of recent apps and screenshots.",
-                icon = Icons.Outlined.VisibilityOff,
-                accentColor = Color(0xFFFF8A80),
-                kind = UpdatePageKind.PrivacyPreview,
-                features = listOf(
-                    UpdateFeature("Hidden previews", "Your vault content stays covered in the app switcher.", Icons.Outlined.VisibilityOff),
-                    UpdateFeature("Screenshot protection", "Block screenshots and screen recording when enabled.", Icons.Outlined.Shield),
-                    UpdateFeature("Privacy-first behavior", "A discreet privacy view appears as the app leaves foreground.", Icons.Outlined.Security)
-                )
-            ),
-            UpdatePage(
-                title = "Feedback Improvements",
-                subtitle = "A smoother way to share reviews and suggestions.",
-                icon = Icons.Outlined.Star,
-                accentColor = Color(0xFFFFD54F),
-                kind = UpdatePageKind.Final,
+                kind = UpdatePageKind.Welcome,
                 features = listOf(
                     UpdateFeature(
-                        "New in-app review flow",
-                        "Share ratings and feedback more easily.",
-                        Icons.Outlined.Star
+                        title = "Drag & Drop",
+                        description = "Simply drag and drop cards into your preferred order, then save your changes.",
+                        icon = Icons.Default.Menu
                     ),
                     UpdateFeature(
-                        "Improved feedback experience",
-                        "Cleaner interactions and smoother submission flow.",
-                        Icons.Outlined.Feedback
+                        title = "Persistent Arrangement",
+                        description = "Your custom arrangement is remembered every time you open Informia.",
+                        icon = Icons.Outlined.WorkspacePremium
                     )
                 )
             ),
             UpdatePage(
-                title = "Your privacy matters.",
-                subtitle = "Informia is ready with stronger protection for your documents.",
-                icon = Icons.Outlined.Shield,
+                title = "A Better Create Card Experience",
+                subtitle = "Creating cards is now cleaner and more intuitive.",
+                icon = Icons.Outlined.WorkspacePremium,
                 accentColor = Color(0xFFB794F4),
-                kind = UpdatePageKind.Final
-            ),
+                kind = UpdatePageKind.Final,
+                features = listOf(
+                    UpdateFeature(
+                        title = "Refreshed Interface",
+                        description = "Material 3 style update for card fields and headers.",
+                        icon = Icons.Outlined.Lock
+                    ),
+                    UpdateFeature(
+                        title = "Improved Previews",
+                        description = "Cleaner attachment preview layouts and aspect ratios.",
+                        icon = Icons.Outlined.VisibilityOff
+                    ),
+                    UpdateFeature(
+                        title = "PDF Previews",
+                        description = "Improved PDF rendering for clearer previews.",
+                        icon = Icons.Outlined.Timer
+                    )
+                )
+            )
         )
     )
 }

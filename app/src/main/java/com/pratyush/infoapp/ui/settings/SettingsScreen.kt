@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -123,6 +124,7 @@ fun SettingsScreen(
     onHideAppPreviewChange: (Boolean) -> Unit,
     onOpenWhatsNew: () -> Unit,
     onOpenAbout: () -> Unit,
+    onReorderCards: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -247,6 +249,19 @@ fun SettingsScreen(
                         subtitle = "Blocks screenshots, screen recording, and task previews",
                         checked = settings.hideAppPreview,
                         onCheckedChange = onHideAppPreviewChange
+                    )
+                }
+            }
+            item {
+                SettingsSectionCard(
+                    title = "Organization",
+                    icon = Icons.Default.Menu
+                ) {
+                    SettingsClickableRow(
+                        icon = Icons.Default.Menu,
+                        title = "Reorder Cards",
+                        subtitle = "Customize the order of cards shown in your vault",
+                        onClick = onReorderCards
                     )
                 }
             }

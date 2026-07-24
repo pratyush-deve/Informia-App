@@ -37,4 +37,13 @@ interface VaultDao {
 
     @Query("SELECT COALESCE(MAX(position), -1) FROM vault_cards")
     suspend fun lastCardPosition(): Int
+
+    @Transaction
+    suspend fun updateCardPositions(cardIdsInOrder: List<Long>) {
+        cardIdsInOrder.forEachIndexed { index, id ->
+            getCardById(id)?.let { relation ->
+                updateCard(relation.card.copy(position = index))
+            }
+        }
+    }
 }

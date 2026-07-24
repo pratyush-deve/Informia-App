@@ -135,6 +135,10 @@ class VaultRepository(
         dao.deleteCard(cardId)
     }
 
+    suspend fun saveCardOrder(orderedIds: List<Long>) {
+        dao.updateCardPositions(orderedIds)
+    }
+
     private fun persistAttachment(
         sourceUri: String?,
         previousUri: String?

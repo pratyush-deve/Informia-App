@@ -56,6 +56,7 @@ fun PdfPreview(uri: Uri) {
                                 page.height,
                                 Bitmap.Config.ARGB_8888
                             )
+                            bitmap.eraseColor(android.graphics.Color.WHITE)
 
                             page.render(
                                 bitmap,

@@ -71,8 +71,7 @@ class VaultViewModel(
             gradientStart = 0xFF3A1C71,
             gradientEnd = 0xFFD76D77,
             fields = listOf(
-                EditableField(label = "Label", value = ""),
-                EditableField(label = "Value", value = "")
+                EditableField(label = "Label", value = "")
             )
         )
     }
@@ -110,6 +109,12 @@ class VaultViewModel(
 
     fun dismissEditor() {
         _editorState.value = null
+    }
+
+    fun saveCardOrder(orderedIds: List<Long>) {
+        viewModelScope.launch {
+            repository.saveCardOrder(orderedIds)
+        }
     }
 
     fun updateTitle(title: String) = updateEditor { copy(title = title) }

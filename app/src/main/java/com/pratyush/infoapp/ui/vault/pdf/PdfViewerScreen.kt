@@ -134,6 +134,7 @@ fun PdfPageItem(
                 (page.height * scale).toInt(),
                 Bitmap.Config.ARGB_8888
             )
+            bmp.eraseColor(android.graphics.Color.WHITE)
 
             page.render(
                 bmp,

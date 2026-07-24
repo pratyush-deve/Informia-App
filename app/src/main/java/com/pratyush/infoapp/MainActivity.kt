@@ -35,6 +35,7 @@ import com.pratyush.infoapp.ui.settings.AboutScreen
 import com.pratyush.infoapp.ui.settings.AppLockOverlay
 import com.pratyush.infoapp.ui.settings.PrivacyPreviewOverlay
 import com.pratyush.infoapp.ui.settings.SettingsScreen
+import com.pratyush.infoapp.ui.vault.reorder.ReorderScreen
 import com.pratyush.infoapp.ui.settings.SettingsViewModel
 import com.pratyush.infoapp.ui.theme.InfoAppTheme
 import com.pratyush.infoapp.ui.updates.UpdateRepository
@@ -137,6 +138,9 @@ class MainActivity : FragmentActivity() {
                         modifier = Modifier.background(MaterialTheme.colorScheme.background)
                     ) {
                         composable(Routes.VAULT) {
+                            LaunchedEffect(Unit) {
+                                viewModel.dismissEditor()
+                            }
                             VaultScreen(
                                 uiState = uiState,
                                 onCreateCard = {
@@ -188,7 +192,6 @@ class MainActivity : FragmentActivity() {
                                         }
                                     },
                                     onDismiss = {
-                                        viewModel.dismissEditor()
                                         navController.popBackStack()
                                     },
                                     onTitleChange = viewModel::updateTitle,
@@ -226,6 +229,23 @@ class MainActivity : FragmentActivity() {
                                     navController.navigate(Routes.ABOUT) {
                                         launchSingleTop = true
                                     }
+                                },
+                                onReorderCards = {
+                                    navController.navigate(Routes.REORDER)
+                                }
+                            )
+                        }
+
+                        composable(Routes.REORDER) {
+                            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                            ReorderScreen(
+                                cards = uiState.cards,
+                                onSave = { orderedIds ->
+                                    viewModel.saveCardOrder(orderedIds)
+                                    navController.popBackStack()
+                                },
+                                onCancel = {
+                                    navController.popBackStack()
                                 }
                             )
                         }

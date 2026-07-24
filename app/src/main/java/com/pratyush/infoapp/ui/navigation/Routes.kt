@@ -6,6 +6,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val ABOUT = "settings/about"
     const val UPDATES = "settings/updates"
+    const val REORDER = "reorder"
     
     fun cardEdit(cardId: Long? = null): String {
         return if (cardId != null && cardId != 0L) {

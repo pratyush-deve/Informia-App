@@ -43,23 +43,26 @@ data class GradientOption(val start: Long, val end: Long)
  * Available gradient options for card backgrounds.
  */
 val gradientOptions = listOf(
-    GradientOption(0xFF355C7D, 0xFF6C5B7B),
-    GradientOption(0xFF134E5E, 0xFF71B280),
-    GradientOption(0xFF42275A, 0xFF734B6D),
-    GradientOption(0xFF0F2027, 0xFF2C5364),
-    GradientOption(0xFF1D4350, 0xFFA43931),
-    GradientOption(0xFF3A1C71, 0xFFD76D77),
-    GradientOption(0xFF5B86E5, 0xFF36D1DC),
-    GradientOption(0xFF667EEA, 0xFF764BA2),
-    GradientOption(0xFF00C9A7, 0xFF92FE9D),
-    GradientOption(0xFF7F7FD5, 0xFF86A8E7),
-    GradientOption(0xFFF857A6, 0xFFFF5858),
-    GradientOption(0xFFFF9A9E, 0xFFFAD0C4),
-    GradientOption(0xFFA1C4FD, 0xFFC2E9FB),
-    GradientOption(0xFFD4FC79, 0xFF96E6A1),
-    GradientOption(0xFFFBC2EB, 0xFFA6C1EE),
-    GradientOption(0xFFFFE29F, 0xFFFFA99F),
-    GradientOption(0xFFB8C6DB, 0xFFF5F7FA)
+    // Bright / Light / Pastel shades first
+    GradientOption(0xFFB8C6DB, 0xFFF5F7FA), // Light grey / White
+    GradientOption(0xFFFF9A9E, 0xFFFAD0C4), // Light pink / Peach
+    GradientOption(0xFFA1C4FD, 0xFFC2E9FB), // Baby blue
+    GradientOption(0xFFFBC2EB, 0xFFA6C1EE), // Pastel pink / blue
+    GradientOption(0xFFD4FC79, 0xFF96E6A1), // Bright lime / green
+    GradientOption(0xFFFFE29F, 0xFFFFA99F), // Pastel orange / red
+    GradientOption(0xFF00C9A7, 0xFF92FE9D), // Emerald / light green
+    GradientOption(0xFFF857A6, 0xFFFF5858), // Pink / hot coral
+    GradientOption(0xFF5B86E5, 0xFF36D1DC), // Blue / cyan
+    GradientOption(0xFF7F7FD5, 0xFF86A8E7), // Soft purple / blue
+    
+    // Medium and Darker shades next
+    GradientOption(0xFF3A1C71, 0xFFD76D77), // Purple / coral
+    GradientOption(0xFF667EEA, 0xFF764BA2), // Indigo / purple
+    GradientOption(0xFF355C7D, 0xFF6C5B7B), // Dark blue / purple
+    GradientOption(0xFF134E5E, 0xFF71B280), // Dark teal / green
+    GradientOption(0xFF42275A, 0xFF734B6D), // Deep purple / magenta
+    GradientOption(0xFF1D4350, 0xFFA43931), // Dark cyan / brick red
+    GradientOption(0xFF0F2027, 0xFF2C5364)  // Deep slate / steel
 )
 
 /**

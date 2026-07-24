@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+
+    <!-- 🔥 THIS is the missing one -->
+    <files-path
+        name="vault_files"
+        path="." />
+
+    <external-files-path
+        name="vault_images"
+        path="Pictures/" />
+
+    <cache-path
+        name="vault_cache"
+        path="images/" />
+
+</paths>

@@ -16,13 +16,16 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -176,6 +179,19 @@ fun VaultScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val sharedPrefs = remember(context) { context.getSharedPreferences("informia_prefs", Context.MODE_PRIVATE) }
+    var launchCount by remember { mutableStateOf(sharedPrefs.getInt("launch_count", 0)) }
+
+    LaunchedEffect(Unit) {
+        val currentCount = sharedPrefs.getInt("launch_count", 0)
+        if (currentCount < 5) {
+            val newCount = currentCount + 1
+            sharedPrefs.edit().putInt("launch_count", newCount).apply()
+            launchCount = newCount
+        }
+    }
+
     var viewerCard by remember { mutableStateOf<VaultCard?>(null) }
     var dialogState by remember { mutableStateOf(DialogState.NONE) }
     var selectedCard by remember { mutableStateOf<VaultCard?>(null) }
@@ -192,40 +208,30 @@ fun VaultScreen(
             .fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFF101826).copy(alpha = 0.98f),
-                tonalElevation = 6.dp,
-                shadowElevation = 12.dp
-            ) {
-                TopAppBar(
-                    modifier = Modifier.statusBarsPadding(),
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = Color.White
-                    ),
-                    title = {
-                        Column {
-                            Text("Informia")
-                            Text(
-                                text = "Private cards for identity, contacts, documents, and more",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.72f)
-                            )
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Open settings",
-                                tint = Color.White
-                            )
-                        }
+            TopAppBar(
+                modifier = Modifier.statusBarsPadding(),
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF101826).copy(alpha = 0.98f),
+                    titleContentColor = Color.White
+                ),
+                title = {
+                    Text(
+                        text = "Informia",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                },
+                actions = {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Open settings",
+                            tint = Color.White
+                        )
                     }
-                )
-            }
+                }
+            )
         },
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState)
@@ -248,14 +254,30 @@ fun VaultScreen(
             LazyColumn(
                 contentPadding = PaddingValues(
                     start = 20.dp,
-                    top = 20.dp,
+                    top = 10.dp,
                     end = 20.dp,
                     bottom = 100.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 item {
-                    HeroSection(cardCount = uiState.cards.size)
+                    AnimatedContent(
+                        targetState = when {
+                            uiState.cards.isEmpty() -> 0
+                            launchCount <= 3 -> 1
+                            else -> 2
+                        },
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
+                        },
+                        label = "heroTransition"
+                    ) { stateVal ->
+                        when (stateVal) {
+                            0 -> EmptyVaultSection(onCreateCard = onCreateCard)
+                            1 -> HeroSection(cardCount = uiState.cards.size)
+                            2 -> CompactHeaderSection(cardCount = uiState.cards.size)
+                        }
+                    }
                 }
                 items(
                     items = uiState.cards,
@@ -365,6 +387,91 @@ private fun HeroSection(cardCount: Int) {
                     onClick = {},
                     label = { Text("Tap to Copy") }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactHeaderSection(cardCount: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(
+                text = "Current Cards",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = if (cardCount == 1) "1 Card" else "$cardCount Cards",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+        ) {
+            Text(
+                text = "Tap to Copy",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyVaultSection(onCreateCard: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.42f),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "No cards yet",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Create your first smart card to securely store important information.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = onCreateCard,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Create Card")
             }
         }
     }
@@ -1620,6 +1727,7 @@ private fun PdfPreview(uri: Uri) {
                     for (i in 0 until pageCount.coerceAtMost(10)) { // Limit to 10 pages for preview performance
                         renderer.openPage(i).use { page ->
                             val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(android.graphics.Color.WHITE)
                             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             list.add(bitmap)
                         }
