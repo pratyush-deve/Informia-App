@@ -9,11 +9,21 @@ import com.pratyush.infoapp.data.local.CardType
 import com.pratyush.infoapp.data.local.RecentActivity
 import com.pratyush.infoapp.data.local.VaultCard
 import com.pratyush.infoapp.data.local.VaultField
+import com.pratyush.infoapp.ui.vault.search.InMemoryRecentSearchStorage
+import com.pratyush.infoapp.ui.vault.search.RecentSearchRepository
+import com.pratyush.infoapp.ui.vault.search.VaultSearchEngine
+import com.pratyush.infoapp.ui.vault.search.VaultSearchResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,12 +50,16 @@ data class CardEditorState(
     val gradientEnd: Long = 0xFF6C5B7B,
     val position: Int = 0,
     val category: VaultCategory = VaultCategory.OTHERS,
+    val attachmentNames: String? = null,
     val fields: List<EditableField> = listOf(EditableField()),
     val isSaving: Boolean = false
 )
 
 class VaultViewModel(
-    private val repository: VaultRepository
+    private val repository: VaultRepository,
+    private val recentSearchRepository: RecentSearchRepository = RecentSearchRepository(
+        InMemoryRecentSearchStorage()
+    )
 ) : ViewModel() {
 
     val uiState: StateFlow<VaultUiState> = repository.observeCards()
@@ -71,6 +85,80 @@ class VaultViewModel(
 
     fun consumeLastSavedCategory() {
         _lastSavedCategory.value = null
+    }
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _selectedSearchCategories = MutableStateFlow<Set<VaultCategory>>(emptySet())
+    val selectedSearchCategories: StateFlow<Set<VaultCategory>> = _selectedSearchCategories.asStateFlow()
+
+    val isSearchActive: StateFlow<Boolean> = _searchQuery
+        .map { it.isNotBlank() }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = false
+        )
+
+    @OptIn(FlowPreview::class)
+    val searchResults: StateFlow<List<VaultSearchResult>> = combine(
+        uiState.map { it.cards }.distinctUntilChanged(),
+        _searchQuery.debounce(180).distinctUntilChanged(),
+        _selectedSearchCategories
+    ) { cards, query, categories ->
+        val baseResults = VaultSearchEngine.search(
+            cards = cards,
+            query = query,
+            selectedCategory = categories.singleOrNull()
+        )
+        if (categories.size > 1) {
+            baseResults.filter { it.category in categories }
+        } else {
+            baseResults
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    fun toggleSearchCategory(category: VaultCategory?) {
+        if (category == null) {
+            _selectedSearchCategories.value = emptySet()
+        } else {
+            val current = _selectedSearchCategories.value
+            _selectedSearchCategories.value = if (category in current) {
+                current - category
+            } else {
+                current + category
+            }
+        }
+    }
+
+    val recentSearches: StateFlow<List<String>> = recentSearchRepository.recentSearches
+
+    fun recordRecentSearch(query: String) {
+        recentSearchRepository.recordQuery(query)
+    }
+
+    fun removeRecentSearch(query: String) {
+        recentSearchRepository.removeQuery(query)
+    }
+
+    fun clearRecentSearches() {
+        recentSearchRepository.clearAll()
+    }
+
+    fun clearSearch() {
+        _searchQuery.value = ""
+        _selectedSearchCategories.value = emptySet()
     }
 
     init {
@@ -135,6 +223,7 @@ class VaultViewModel(
             gradientEnd = card.gradientEnd,
             position = card.position,
             category = card.toVaultCategory(),
+            attachmentNames = card.attachmentNames,
             fields = card.fields.map { field ->
                 EditableField(
                     id = field.id.takeIf { it != 0L } ?: System.nanoTime(),
@@ -211,6 +300,7 @@ class VaultViewModel(
                         gradientEnd = editor.gradientEnd,
                         position = editor.position,
                         category = editor.category.id,
+                        attachmentNames = if (editor.imageUri.isNullOrBlank()) null else editor.attachmentNames,
                         fields = editor.fields
                             .filter { it.label.isNotBlank() || it.value.isNotBlank() }
                             .mapIndexed { index, field ->
@@ -318,11 +408,16 @@ class VaultViewModel(
     }
 
     companion object {
-        fun factory(repository: VaultRepository): ViewModelProvider.Factory {
+        fun factory(
+            repository: VaultRepository,
+            recentSearchRepository: RecentSearchRepository = RecentSearchRepository(
+                InMemoryRecentSearchStorage()
+            )
+        ): ViewModelProvider.Factory {
             return object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return VaultViewModel(repository) as T
+                    return VaultViewModel(repository, recentSearchRepository) as T
                 }
             }
         }

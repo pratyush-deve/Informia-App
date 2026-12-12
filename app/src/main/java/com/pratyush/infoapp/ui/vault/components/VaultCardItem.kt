@@ -10,7 +10,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,12 +65,24 @@ fun VaultCardItem(
     onEditCard: () -> Unit,
     onFieldCopied: () -> Unit,
     onOpenPreview: () -> Unit,
-    onRecordCopiedField: (VaultField) -> Unit = {}
+    onRecordCopiedField: (VaultField) -> Unit = {},
+    initialExpanded: Boolean = false,
+    highlighted: Boolean = false
 ) {
     val tone = remember(card.gradientStart, card.gradientEnd) {
         toneFor(card.gradientStart, card.gradientEnd)
     }
-    var expanded by rememberSaveable(card.id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(card.id) { mutableStateOf(initialExpanded) }
+    androidx.compose.runtime.LaunchedEffect(initialExpanded) {
+        if (initialExpanded) {
+            expanded = true
+        }
+    }
+    val highlightAlpha by animateFloatAsState(
+        targetValue = if (highlighted) 0.95f else 0f,
+        animationSpec = tween(durationMillis = 400),
+        label = "cardHighlightAlpha"
+    )
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 240),
@@ -78,6 +92,16 @@ fun VaultCardItem(
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (highlightAlpha > 0.01f) {
+                    Modifier.border(
+                        BorderStroke(2.dp, Color(0xFFC4B5FD).copy(alpha = highlightAlpha)),
+                        RoundedCornerShape(24.dp)
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .combinedClickable(onClick = { expanded = !expanded }),
         shape = RoundedCornerShape(24.dp),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 10.dp),

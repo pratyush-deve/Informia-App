@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +64,7 @@ import com.pratyush.infoapp.ui.vault.utils.FileType
 import com.pratyush.infoapp.ui.vault.utils.getFileName
 import com.pratyush.infoapp.ui.vault.utils.getFileType
 import com.pratyush.infoapp.utils.primaryAttachmentUri
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class CategoryDialogState {
@@ -82,6 +85,7 @@ fun CategoryScreen(
     onRecordCopiedText: (VaultCard, VaultField) -> Unit = { _, _ -> },
     onRecordPdfOpened: (VaultCard, String, String?) -> Unit = { _, _, _ -> },
     onRecordImageOpened: (VaultCard, String, String?) -> Unit = { _, _, _ -> },
+    highlightCardId: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -90,6 +94,20 @@ fun CategoryScreen(
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var activeHighlightId by remember(highlightCardId) { mutableStateOf(highlightCardId) }
+
+    LaunchedEffect(highlightCardId, categoryCards.size) {
+        if (highlightCardId != null && highlightCardId != 0L) {
+            val targetIndex = categoryCards.indexOfFirst { it.id == highlightCardId }
+            if (targetIndex != -1) {
+                listState.animateScrollToItem(targetIndex)
+                activeHighlightId = highlightCardId
+                delay(1_800L)
+                activeHighlightId = null
+            }
+        }
+    }
 
     var viewerCard by remember { mutableStateOf<VaultCard?>(null) }
     var dialogState by remember { mutableStateOf(CategoryDialogState.NONE) }
@@ -245,6 +263,7 @@ fun CategoryScreen(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     contentPadding = PaddingValues(
                         start = 20.dp,
                         top = 14.dp,
@@ -259,6 +278,8 @@ fun CategoryScreen(
                     ) { card ->
                         VaultCardItem(
                             card = card,
+                            initialExpanded = card.id == highlightCardId,
+                            highlighted = card.id == activeHighlightId,
                             onEditCard = {
                                 selectedCard = card
                                 dialogState = CategoryDialogState.ACTIONS

@@ -8,8 +8,15 @@ object Routes {
     const val UPDATES = "settings/updates"
     const val REORDER = "reorder"
     const val CATEGORY = "category"
+    const val SEARCH = "search"
 
-    fun category(categoryId: String): String = "$CATEGORY/$categoryId"
+    fun category(categoryId: String, highlightCardId: Long? = null): String {
+        return if (highlightCardId != null && highlightCardId != 0L) {
+            "$CATEGORY/$categoryId?highlightCardId=$highlightCardId"
+        } else {
+            "$CATEGORY/$categoryId"
+        }
+    }
     
     fun cardEdit(cardId: Long? = null): String {
         return if (cardId != null && cardId != 0L) {

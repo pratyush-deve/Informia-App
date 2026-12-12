@@ -47,6 +47,7 @@ import com.pratyush.infoapp.ui.vault.VaultCategory
 import com.pratyush.infoapp.ui.vault.VaultScreen
 import com.pratyush.infoapp.ui.vault.VaultViewModel
 import com.pratyush.infoapp.ui.vault.editor.CardEditScreen
+import com.pratyush.infoapp.ui.vault.search.SearchScreen
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +60,10 @@ class MainActivity : FragmentActivity() {
             InfoAppTheme {
                 val context = LocalContext.current
                 val viewModel: VaultViewModel = viewModel(
-                    factory = VaultViewModel.factory(VaultAppContainer.repository(context))
+                    factory = VaultViewModel.factory(
+                        repository = VaultAppContainer.repository(context),
+                        recentSearchRepository = VaultAppContainer.recentSearchRepository(context)
+                    )
                 )
                 val settingsViewModel: SettingsViewModel = viewModel(
                     factory = SettingsViewModel.factory(SettingsRepository.getInstance(context))
@@ -146,6 +150,7 @@ class MainActivity : FragmentActivity() {
                         composable(Routes.VAULT) {
                             LaunchedEffect(Unit) {
                                 viewModel.dismissEditor()
+                                viewModel.clearSearch()
                             }
                             VaultScreen(
                                 uiState = uiState,
@@ -163,6 +168,11 @@ class MainActivity : FragmentActivity() {
                                 },
                                 onOpenSettings = {
                                     navController.navigate(Routes.SETTINGS) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenSearch = {
+                                    navController.navigate(Routes.SEARCH) {
                                         launchSingleTop = true
                                     }
                                 },
@@ -189,19 +199,62 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
+                        composable(Routes.SEARCH) {
+                            val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+                            val selectedSearchCategories by viewModel.selectedSearchCategories.collectAsStateWithLifecycle()
+                            val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+                            val isSearchActive by viewModel.isSearchActive.collectAsStateWithLifecycle()
+                            val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+
+                            SearchScreen(
+                                query = searchQuery,
+                                selectedCategories = selectedSearchCategories,
+                                results = searchResults,
+                                isSearchActive = isSearchActive,
+                                recentSearches = recentSearches,
+                                onQueryChange = viewModel::updateSearchQuery,
+                                onCategoryToggle = viewModel::toggleSearchCategory,
+                                onSearchSubmit = viewModel::recordRecentSearch,
+                                onRemoveRecentSearch = viewModel::removeRecentSearch,
+                                onClearRecentSearches = viewModel::clearRecentSearches,
+                                onBack = {
+                                    viewModel.clearSearch()
+                                    navController.popBackStack()
+                                },
+                                onResultClick = { result ->
+                                    if (searchQuery.isNotBlank()) {
+                                        viewModel.recordRecentSearch(searchQuery)
+                                    }
+                                    navController.navigate(
+                                        Routes.category(
+                                            categoryId = result.category.id,
+                                            highlightCardId = result.card.id
+                                        )
+                                    )
+                                }
+                            )
+                        }
+
                         composable(
-                            route = Routes.CATEGORY + "/{categoryId}",
+                            route = Routes.CATEGORY + "/{categoryId}?highlightCardId={highlightCardId}",
                             arguments = listOf(
                                 navArgument("categoryId") {
+                                    type = NavType.StringType
+                                },
+                                navArgument("highlightCardId") {
+                                    nullable = true
+                                    defaultValue = null
                                     type = NavType.StringType
                                 }
                             )
                         ) { backStackEntry ->
                             val categoryId = backStackEntry.arguments?.getString("categoryId")
+                            val highlightCardId = backStackEntry.arguments?.getString("highlightCardId")?.toLongOrNull()
                             val category = VaultCategory.fromId(categoryId)
                             CategoryScreen(
                                 category = category,
                                 cards = uiState.cards,
+                                highlightCardId = highlightCardId,
                                 onBack = { navController.popBackStack() },
                                 onCreateCard = {
                                     viewModel.startCreateCard(defaultCategory = category)

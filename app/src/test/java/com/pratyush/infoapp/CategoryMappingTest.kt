@@ -329,6 +329,33 @@ class CategoryMappingTest {
     }
 
     @Test
+    fun migration3To4AddsAttachmentNamesNonDestructively() {
+        val executedSql = mutableListOf<String>()
+        val dbProxy = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> false
+                Int::class.javaPrimitiveType -> 0
+                Long::class.javaPrimitiveType -> 0L
+                else -> null
+            }
+        } as SupportSQLiteDatabase
+
+        assertEquals(3, VaultDatabase.MIGRATION_3_4.startVersion)
+        assertEquals(4, VaultDatabase.MIGRATION_3_4.endVersion)
+
+        VaultDatabase.MIGRATION_3_4.migrate(dbProxy)
+
+        assertEquals(1, executedSql.size)
+        assertTrue(executedSql[0].contains("ALTER TABLE vault_cards ADD COLUMN attachmentNames TEXT DEFAULT NULL"))
+    }
+
+    @Test
     fun recentActivitiesTrackCopyPdfImageDeduplicateBoundToFiveAndPreserveCards() = runBlocking {
         val fakeDao = FakeVaultDao()
         val repo = VaultRepository(fakeDao, ContextWrapper(null))

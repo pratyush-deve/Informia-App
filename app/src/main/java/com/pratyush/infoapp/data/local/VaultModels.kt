@@ -37,6 +37,7 @@ data class VaultCard(
     val gradientEnd: Long,
     val position: Int = 0,
     val category: String? = null,
+    val attachmentNames: String? = null,
     val fields: List<VaultField> = emptyList()
 )
 

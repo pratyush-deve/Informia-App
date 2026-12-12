@@ -13,6 +13,7 @@ import com.pratyush.infoapp.data.local.VaultCardEntity
 import com.pratyush.infoapp.data.local.VaultDao
 import com.pratyush.infoapp.data.local.VaultField
 import com.pratyush.infoapp.data.local.VaultFieldEntity
+import com.pratyush.infoapp.ui.vault.utils.getFileName
 import com.pratyush.infoapp.utils.decodeImageUriGroup
 import com.pratyush.infoapp.utils.encodeImageUriGroup
 import com.pratyush.infoapp.utils.isImageUriGroup
@@ -43,6 +44,7 @@ class VaultRepository(
                     gradientEnd = relation.card.gradientEnd,
                     position = relation.card.position,
                     category = relation.card.category,
+                    attachmentNames = relation.card.attachmentNames,
                     fields = relation.fields
                         .sortedBy { it.position }
                         .map { field ->
@@ -80,6 +82,7 @@ class VaultRepository(
             gradientEnd = relation.card.gradientEnd,
             position = relation.card.position,
             category = relation.card.category,
+            attachmentNames = relation.card.attachmentNames,
             fields = relation.fields
                 .sortedBy { it.position }
                 .map { field ->
@@ -95,6 +98,10 @@ class VaultRepository(
     }
 
     suspend fun saveCard(card: VaultCard) {
+        val resolvedAttachmentNames = resolveAttachmentNames(
+            sourceUri = card.imageUri,
+            existingNames = card.attachmentNames
+        )
         val storedAttachment = persistAttachment(
             sourceUri = card.imageUri,
             previousUri = card.previousImageUri
@@ -109,7 +116,8 @@ class VaultRepository(
             gradientStart = card.gradientStart,
             gradientEnd = card.gradientEnd,
             position = position,
-            category = card.category
+            category = card.category,
+            attachmentNames = resolvedAttachmentNames
         )
         val cardId = if (card.id == 0L) {
             dao.insertCard(entity)
@@ -258,6 +266,34 @@ class VaultRepository(
 
     companion object {
         const val MAX_RECENT_ACTIVITIES = 5
+    }
+
+    private fun resolveAttachmentNames(
+        sourceUri: String?,
+        existingNames: String?
+    ): String? {
+        if (sourceUri.isNullOrBlank()) return null
+        val uris = decodeImageUriGroup(sourceUri)
+        val extracted = uris.mapNotNull { uriStr ->
+            if (isManagedAttachment(uriStr)) {
+                null
+            } else {
+                val parsed = Uri.parse(uriStr)
+                if (parsed.scheme == "content") {
+                    runCatching { getFileName(context, parsed) }.getOrNull()
+                        ?.takeIf { it.isNotBlank() && !it.startsWith("staged_") }
+                } else {
+                    null
+                }
+            }
+        }
+        val existingList = existingNames
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val combined = (existingList + extracted).distinct()
+        return combined.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
     private fun persistAttachment(

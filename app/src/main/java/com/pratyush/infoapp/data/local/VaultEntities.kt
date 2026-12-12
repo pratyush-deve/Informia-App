@@ -16,7 +16,8 @@ data class VaultCardEntity(
     val gradientStart: Long,
     val gradientEnd: Long,
     val position: Int = 0,
-    val category: String? = null
+    val category: String? = null,
+    val attachmentNames: String? = null
 )
 
 @Entity(tableName = "vault_fields")

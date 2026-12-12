@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TextSnippet
 import coil.request.ImageRequest
 import com.pratyush.infoapp.data.local.RecentActivity
@@ -227,6 +228,7 @@ fun VaultScreen(
     onEditCard: (VaultCard) -> Unit,
     onDeleteCard: (VaultCard) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     onOpenCategory: (VaultCategory) -> Unit = {},
     lastSavedCategory: VaultCategory? = null,
     onConsumeLastSavedCategory: () -> Unit = {},
@@ -454,6 +456,7 @@ fun VaultScreen(
             ) {
                 item(key = "home_header") {
                     HomeHeaderBar(
+                        onOpenSearch = onOpenSearch,
                         onOpenSettings = onOpenSettings,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
@@ -650,6 +653,7 @@ fun VaultScreen(
 
 @Composable
 private fun HomeHeaderBar(
+    onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -696,20 +700,42 @@ private fun HomeHeaderBar(
             )
         }
 
-        Surface(
-            onClick = onOpenSettings,
-            shape = CircleShape,
-            color = Color(0xFF23164B).copy(alpha = 0.65f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-            modifier = Modifier.size(42.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = "Open settings",
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
-                )
+            Surface(
+                onClick = onOpenSearch,
+                shape = CircleShape,
+                color = Color(0xFF23164B).copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.size(42.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search vault",
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenSettings,
+                shape = CircleShape,
+                color = Color(0xFF23164B).copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                modifier = Modifier.size(42.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Open settings",
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
             }
         }
     }
