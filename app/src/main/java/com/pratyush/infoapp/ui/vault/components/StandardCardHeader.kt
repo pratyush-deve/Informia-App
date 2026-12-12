@@ -21,8 +21,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Remove
 import com.pratyush.infoapp.data.local.VaultCard
+import com.pratyush.infoapp.ui.vault.toVaultCategory
 import com.pratyush.infoapp.ui.vault.utils.CardTone
-import com.pratyush.infoapp.ui.vault.utils.iconFor
 
 @Composable
 fun StandardCardHeader(
@@ -37,7 +37,7 @@ fun StandardCardHeader(
         verticalAlignment = Alignment.Top
     ) {
         CardIconBubble(
-            icon = iconFor(card.iconKey),
+            icon = card.toVaultCategory().icon,
             size = 48.dp,
             iconTint = tone.content
         )

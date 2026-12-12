@@ -36,5 +36,26 @@ data class VaultCard(
     val gradientStart: Long,
     val gradientEnd: Long,
     val position: Int = 0,
+    val category: String? = null,
     val fields: List<VaultField> = emptyList()
+)
+
+enum class RecentActivityType {
+    COPIED_TEXT,
+    PDF_OPENED,
+    IMAGE_OPENED
+}
+
+data class RecentActivity(
+    val id: Long = 0L,
+    val activityType: RecentActivityType,
+    val resourceKey: String,
+    val sourceCardId: Long,
+    val sourceCardTitle: String,
+    val sourceCategory: String,
+    val fieldLabel: String? = null,
+    val copiedText: String? = null,
+    val attachmentUri: String? = null,
+    val attachmentName: String? = null,
+    val timestamp: Long
 )

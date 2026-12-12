@@ -1,8 +1,31 @@
 package com.pratyush.infoapp.ui.vault
 
+import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import androidx.activity.result.IntentSenderRequest
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
+import com.pratyush.infoapp.ui.vault.utils.FileType
+import com.pratyush.infoapp.ui.vault.utils.getFileType
+import com.pratyush.infoapp.utils.DocumentScanOcrHelper
+import com.pratyush.infoapp.utils.encodeImageUriGroup
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TextSnippet
+import coil.request.ImageRequest
+import com.pratyush.infoapp.data.local.RecentActivity
+import com.pratyush.infoapp.data.local.RecentActivityType
+import com.pratyush.infoapp.utils.primaryAttachmentUri
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaPlayer
@@ -20,19 +43,26 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,8 +81,28 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp as colorLerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
+import kotlin.math.absoluteValue
+import kotlin.math.cos
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -151,6 +201,7 @@ import com.pratyush.infoapp.ui.vault.preview.PreviewViewerDialog
 import com.pratyush.infoapp.ui.vault.editor.AttachmentOption
 import com.pratyush.infoapp.ui.components.ActionDialog
 import com.pratyush.infoapp.ui.components.ConfirmationDialog
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import com.pratyush.infoapp.ui.vault.utils.CardTone
 import com.pratyush.infoapp.ui.vault.utils.gradientOptions
 import com.pratyush.infoapp.ui.vault.utils.iconOptions
@@ -171,136 +222,371 @@ private enum class DialogState {
 @Composable
 fun VaultScreen(
     uiState: VaultUiState,
+    recentActivities: List<RecentActivity> = emptyList(),
     onCreateCard: () -> Unit,
     onEditCard: (VaultCard) -> Unit,
     onDeleteCard: (VaultCard) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCategory: (VaultCategory) -> Unit = {},
+    lastSavedCategory: VaultCategory? = null,
+    onConsumeLastSavedCategory: () -> Unit = {},
+    onRecordCopiedText: (VaultCard, VaultField) -> Unit = { _, _ -> },
+    onRecordPdfOpened: (VaultCard, String, String?) -> Unit = { _, _, _ -> },
+    onRecordImageOpened: (VaultCard, String, String?) -> Unit = { _, _, _ -> },
+    onRemoveRecentActivity: (Long) -> Unit = {},
+    onClearRecentActivities: () -> Unit = {},
+    onCreateCardWithAttachments: (uriString: String?, extractedText: String?, suggestedTitle: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val sharedPrefs = remember(context) { context.getSharedPreferences("informia_prefs", Context.MODE_PRIVATE) }
-    var launchCount by remember { mutableStateOf(sharedPrefs.getInt("launch_count", 0)) }
+    val clipboard = LocalClipboardManager.current
+
+    var viewerCard by remember { mutableStateOf<VaultCard?>(null) }
+    var recentPreviewUri by remember { mutableStateOf<String?>(null) }
+    var dialogState by remember { mutableStateOf(DialogState.NONE) }
+    var selectedCard by remember { mutableStateOf<VaultCard?>(null) }
+    var showImportSheet by remember { mutableStateOf(false) }
+    var processingMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        val currentCount = sharedPrefs.getInt("launch_count", 0)
-        if (currentCount < 5) {
-            val newCount = currentCount + 1
-            sharedPrefs.edit().putInt("launch_count", newCount).apply()
-            launchCount = newCount
+        DocumentScanOcrHelper.cleanupStaleStagingFiles(context)
+    }
+
+    val scannerClient = remember { DocumentScanOcrHelper.createScannerClient() }
+
+    val scannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            return@rememberLauncherForActivityResult
+        }
+        val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+            ?: return@rememberLauncherForActivityResult
+
+        scope.launch {
+            processingMessage = "Processing scanned document..."
+            try {
+                val pageImageUris = scanResult.pages?.map { it.imageUri }.orEmpty()
+                val pdfUri = scanResult.pdf?.uri
+
+                val stagedAttachment: String? = if (pdfUri != null) {
+                    DocumentScanOcrHelper.stageUriToCache(context, pdfUri, "pdf")?.toString()
+                        ?: pdfUri.toString()
+                } else if (pageImageUris.isNotEmpty()) {
+                    val stagedPages = pageImageUris.mapNotNull { pageUri ->
+                        DocumentScanOcrHelper.stageUriToCache(context, pageUri, "jpg")?.toString()
+                            ?: pageUri.toString()
+                    }
+                    encodeImageUriGroup(stagedPages)
+                } else {
+                    null
+                }
+
+                if (stagedAttachment == null) {
+                    snackbarHostState.showSnackbar("No scanned pages were returned.")
+                    return@launch
+                }
+
+                val ocrResult = when {
+                    pageImageUris.isNotEmpty() -> {
+                        DocumentScanOcrHelper.extractTextFromImages(context, pageImageUris)
+                    }
+                    pdfUri != null -> {
+                        DocumentScanOcrHelper.extractTextFromPdf(context, pdfUri)
+                    }
+                    else -> com.pratyush.infoapp.utils.OcrResult(text = null)
+                }
+
+                if (ocrResult.hadError && ocrResult.text.isNullOrBlank()) {
+                    snackbarHostState.showSnackbar("Document attached; OCR could not extract text.")
+                }
+
+                onCreateCardWithAttachments(
+                    stagedAttachment,
+                    ocrResult.text,
+                    "Scanned Document"
+                )
+            } finally {
+                processingMessage = null
+            }
         }
     }
 
-    var viewerCard by remember { mutableStateOf<VaultCard?>(null) }
-    var dialogState by remember { mutableStateOf(DialogState.NONE) }
-    var selectedCard by remember { mutableStateOf<VaultCard?>(null) }
-    val listBackground = Brush.verticalGradient(
+    val importGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetMultipleContents()
+    ) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            processingMessage = "Extracting text from images..."
+            try {
+                val encoded = encodeImageUriGroup(uris.map { it.toString() })
+                if (encoded == null) {
+                    snackbarHostState.showSnackbar("Could not read selected images.")
+                    return@launch
+                }
+                val ocrResult = DocumentScanOcrHelper.extractTextFromImages(context, uris)
+                if (ocrResult.hadError && ocrResult.text.isNullOrBlank()) {
+                    snackbarHostState.showSnackbar("Images attached; OCR could not extract text.")
+                }
+                onCreateCardWithAttachments(
+                    encoded,
+                    ocrResult.text,
+                    if (uris.size == 1) "Imported Image" else "Imported Images"
+                )
+            } finally {
+                processingMessage = null
+            }
+        }
+    }
+
+    val importFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        scope.launch {
+            processingMessage = "Processing imported file..."
+            try {
+                val fileType = getFileType(context, uri)
+                val ocrResult = when (fileType) {
+                    FileType.PDF -> DocumentScanOcrHelper.extractTextFromPdf(context, uri)
+                    FileType.IMAGE -> DocumentScanOcrHelper.extractTextFromImages(context, listOf(uri))
+                    else -> com.pratyush.infoapp.utils.OcrResult(text = null)
+                }
+                if (ocrResult.hadError && ocrResult.text.isNullOrBlank()) {
+                    snackbarHostState.showSnackbar("File attached; OCR could not extract text.")
+                }
+                onCreateCardWithAttachments(
+                    uri.toString(),
+                    ocrResult.text,
+                    if (fileType == FileType.PDF) "Imported Document" else "Imported Image"
+                )
+            } finally {
+                processingMessage = null
+            }
+        }
+    }
+
+    fun launchDocumentScanner() {
+        val activity = context.findActivity()
+        if (activity == null) {
+            scope.launch { snackbarHostState.showSnackbar("Unable to launch document scanner.") }
+            return
+        }
+        scannerClient.getStartScanIntent(activity)
+            .addOnSuccessListener { intentSender ->
+                scannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+            }
+            .addOnFailureListener {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Document scanner is unavailable on this device."
+                    )
+                }
+            }
+    }
+
+    val categoryCounts = remember(uiState.cards) {
+        uiState.cards.groupingBy { it.toVaultCategory() }.eachCount()
+    }
+
+    val homeBackground = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF090B13),
-            Color(0xFF101826),
-            Color(0xFF0B101A)
+            Color(0xFF0A0618),
+            Color(0xFF160D32),
+            Color(0xFF0B0719)
         )
     )
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.statusBarsPadding(),
-                windowInsets = WindowInsets(0, 0, 0, 0),
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF101826).copy(alpha = 0.98f),
-                    titleContentColor = Color.White
-                ),
-                title = {
-                    Text(
-                        text = "Informia",
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Open settings",
-                            tint = Color.White
-                        )
-                    }
-                }
-            )
-        },
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState)
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onCreateCard,
-                modifier = Modifier.navigationBarsPadding()
-            ) {
-                Icon(Icons.Outlined.Add, contentDescription = "Add custom card")
-            }
         }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(listBackground)
-                .padding(innerPadding)
+                .background(homeBackground)
         ) {
+            // Subtle ambient purple glow backdrop
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF7C3AED).copy(alpha = 0.24f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.85f, size.height * 0.10f),
+                        radius = size.width * 0.65f
+                    ),
+                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.85f, size.height * 0.10f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF5B21B6).copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.20f, size.height * 0.55f),
+                        radius = size.width * 0.70f
+                    ),
+                    radius = size.width * 0.70f,
+                    center = Offset(size.width * 0.20f, size.height * 0.55f)
+                )
+            }
+
             LazyColumn(
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    top = 10.dp,
-                    end = 20.dp,
-                    bottom = 100.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                item {
-                    AnimatedContent(
-                        targetState = when {
-                            uiState.cards.isEmpty() -> 0
-                            launchCount <= 3 -> 1
-                            else -> 2
-                        },
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
-                        },
-                        label = "heroTransition"
-                    ) { stateVal ->
-                        when (stateVal) {
-                            0 -> EmptyVaultSection(onCreateCard = onCreateCard)
-                            1 -> HeroSection(cardCount = uiState.cards.size)
-                            2 -> CompactHeaderSection(cardCount = uiState.cards.size)
+                item(key = "home_header") {
+                    HomeHeaderBar(
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                }
+
+                item(key = "home_quick_action") {
+                    HomeQuickActionRow(
+                        onAddItem = onCreateCard,
+                        onScanDoc = ::launchDocumentScanner,
+                        onImport = { showImportSheet = true },
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                }
+
+                item(key = "home_category_carousel") {
+                    CategoryCarouselSection(
+                        categoryCounts = categoryCounts,
+                        lastSavedCategory = lastSavedCategory,
+                        onConsumeLastSavedCategory = onConsumeLastSavedCategory,
+                        onOpenCategory = onOpenCategory
+                    )
+                }
+
+                item(key = "recently_viewed_header") {
+                    RecentlyViewedSectionHeader(
+                        hasItems = recentActivities.isNotEmpty(),
+                        onClear = onClearRecentActivities,
+                        modifier = Modifier
+                            .padding(horizontal = 20.dp)
+                            .padding(top = 20.dp)
+                    )
+                }
+
+                if (recentActivities.isEmpty()) {
+                    item(key = "recently_viewed_empty") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            RecentlyViewedEmptyCard()
+                        }
+                    }
+                } else {
+                    items(
+                        items = recentActivities.take(5),
+                        key = { "recent_${it.id}" }
+                    ) { activity ->
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            RecentActivityRow(
+                                activity = activity,
+                                onCopyAgain = {
+                                    val textToCopy = activity.copiedText.orEmpty()
+                                    if (textToCopy.isNotBlank()) {
+                                        clipboard.setText(AnnotatedString(textToCopy))
+                                        val sourceCard = uiState.cards.firstOrNull { it.id == activity.sourceCardId }
+                                        if (sourceCard != null) {
+                                            val matchedField = sourceCard.fields.firstOrNull {
+                                                "copy:${sourceCard.id}:${it.id}" == activity.resourceKey
+                                            } ?: VaultField(
+                                                label = activity.fieldLabel.orEmpty(),
+                                                value = textToCopy
+                                            )
+                                            onRecordCopiedText(sourceCard, matchedField)
+                                        }
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Copied to clipboard")
+                                        }
+                                    }
+                                },
+                                onOpenAttachment = {
+                                    val attachmentUri = activity.attachmentUri
+                                    if (attachmentUri.isNullOrBlank() || !isAttachmentAccessible(context, attachmentUri)) {
+                                        onRemoveRecentActivity(activity.id)
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Attachment is no longer available")
+                                        }
+                                    } else {
+                                        recentPreviewUri = attachmentUri
+                                        val sourceCard = uiState.cards.firstOrNull { it.id == activity.sourceCardId }
+                                        if (sourceCard != null) {
+                                            if (activity.activityType == RecentActivityType.PDF_OPENED) {
+                                                onRecordPdfOpened(sourceCard, attachmentUri, activity.attachmentName)
+                                            } else if (activity.activityType == RecentActivityType.IMAGE_OPENED) {
+                                                onRecordImageOpened(sourceCard, attachmentUri, activity.attachmentName)
+                                            }
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
                 }
-                items(
-                    items = uiState.cards,
-                    key = { it.id }
-                ) { card ->
-                    VaultCardItem(
-                        card = card,
-                        onEditCard = {
-                            selectedCard = card
-                            dialogState = DialogState.ACTIONS
-                        },
-                        onFieldCopied = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Copied to clipboard")
-                            }
-                        },
-                        onOpenPreview = {
-                            viewerCard = card
+            }
+
+            if (processingMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .clickable(enabled = false, onClick = {}),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xFF1A1038),
+                        border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            InformiaLoadingIndicator(
+                                contained = true,
+                                size = 56.dp,
+                                statusText = processingMessage.orEmpty()
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
+    }
+
+    if (showImportSheet) {
+        ImportSourceSheet(
+            onDismiss = { showImportSheet = false },
+            onSelectGallery = {
+                showImportSheet = false
+                importGalleryLauncher.launch("image/*")
+            },
+            onSelectFiles = {
+                showImportSheet = false
+                importFilesLauncher.launch(arrayOf("image/*", "application/pdf"))
+            }
+        )
     }
 
     if (viewerCard != null) {
@@ -312,9 +598,15 @@ fun VaultScreen(
                 onDismiss = { viewerCard = null }
             )
         } else {
-            // If there's no image/file attached, reset the state
             viewerCard = null
         }
+    }
+
+    if (!recentPreviewUri.isNullOrEmpty()) {
+        PreviewViewerDialog(
+            uriString = recentPreviewUri!!,
+            onDismiss = { recentPreviewUri = null }
+        )
     }
 
     when (dialogState) {
@@ -353,6 +645,1149 @@ fun VaultScreen(
             }
         }
         DialogState.NONE -> {}
+    }
+}
+
+@Composable
+private fun HomeHeaderBar(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.45f)),
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF7C3AED), Color(0xFF4C1D95))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Layers,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Text(
+                text = "Informia",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        Surface(
+            onClick = onOpenSettings,
+            shape = CircleShape,
+            color = Color(0xFF23164B).copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier.size(42.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = "Open settings",
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickActionRow(
+    onAddItem: () -> Unit,
+    onScanDoc: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        QuickActionCard(
+            label = "Add Item",
+            icon = Icons.Rounded.Add,
+            onClick = onAddItem,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionCard(
+            label = "Scan Doc",
+            icon = Icons.Rounded.DocumentScanner,
+            onClick = onScanDoc,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionCard(
+            label = "Import",
+            icon = Icons.Rounded.FileUpload,
+            onClick = onImport,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "quickActionScale"
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF261754).copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.34f)),
+        modifier = modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ImportSourceSheet(
+    onDismiss: () -> Unit,
+    onSelectGallery: () -> Unit,
+    onSelectFiles: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = Color(0xFF160E30),
+        contentColor = Color.White
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Import to New Card",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = "Choose existing photos or a PDF document",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFFB8A9E6)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Surface(
+                onClick = onSelectGallery,
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF25174E).copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.30f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PhotoLibrary,
+                        contentDescription = null,
+                        tint = Color(0xFFA78BFA),
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Photos & Gallery",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Select one or more images with OCR",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFB8A9E6)
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = onSelectFiles,
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0xFF25174E).copy(alpha = 0.85f),
+                border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.30f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        tint = Color(0xFFA78BFA),
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "Files & PDFs",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Pick an image or PDF document",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFB8A9E6)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+@Composable
+private fun CategoryCarouselSection(
+    categoryCounts: Map<VaultCategory, Int>,
+    lastSavedCategory: VaultCategory?,
+    onConsumeLastSavedCategory: () -> Unit,
+    onOpenCategory: (VaultCategory) -> Unit
+) {
+    val categories = VaultCategory.entries
+    val count = categories.size
+    val virtualCount = count * 1000
+    val initialIndex = remember {
+        val mid = (virtualCount / 2) - ((virtualCount / 2) % count)
+        mid + categories.indexOf(VaultCategory.DOCUMENTS).coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { virtualCount }
+    )
+    val scope = rememberCoroutineScope()
+    val springSpec = remember {
+        spring<Float>(
+            dampingRatio = 0.84f,
+            stiffness = Spring.StiffnessLow
+        )
+    }
+
+    LaunchedEffect(lastSavedCategory) {
+        val targetCategory = lastSavedCategory ?: return@LaunchedEffect
+        val targetIndex = categories.indexOf(targetCategory)
+        if (targetIndex != -1) {
+            val currentIndex = ((pagerState.currentPage % count) + count) % count
+            val delta = circularShortestDelta(currentIndex, targetIndex, count)
+            if (delta != 0) {
+                pagerState.animateScrollToPage(
+                    page = pagerState.currentPage + delta,
+                    animationSpec = springSpec
+                )
+            }
+        }
+        onConsumeLastSavedCategory()
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(516.dp)
+        ) {
+            // Smooth, non-snapping trapezoidal water reflection directly below the centre card
+            CenterWaterReflection(
+                categories = categories,
+                pagerState = pagerState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(112.dp)
+            )
+
+            HorizontalPager(
+                state = pagerState,
+                contentPadding = PaddingValues(horizontal = 76.dp),
+                pageSpacing = (-48).dp,
+                beyondViewportPageCount = 3,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapAnimationSpec = springSpec
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(516.dp)
+                    .graphicsLayer { clip = false }
+            ) { page ->
+                val category = categories[((page % count) + count) % count]
+                val itemCount = categoryCounts[category] ?: 0
+
+                CategoryCarouselCard(
+                    category = category,
+                    itemCount = itemCount,
+                    pagerState = pagerState,
+                    page = page,
+                    onClick = {
+                        if (page == pagerState.currentPage) {
+                            onOpenCategory(category)
+                        } else {
+                            scope.launch {
+                                pagerState.animateScrollToPage(
+                                    page = page,
+                                    animationSpec = springSpec
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+
+            // Previous / Circular Orbital Arc Indicator / Next controls — layered over the water reflection
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    onClick = {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = pagerState.currentPage - 1,
+                                animationSpec = springSpec
+                            )
+                        }
+                    },
+                    shape = CircleShape,
+                    color = Color(0xFF1A1038).copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .graphicsLayer { translationY = 7.dp.toPx() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Previous category",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                CircularOrbitalIndicator(
+                    categories = categories,
+                    pagerState = pagerState
+                )
+
+                Surface(
+                    onClick = {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = pagerState.currentPage + 1,
+                                animationSpec = springSpec
+                            )
+                        }
+                    },
+                    shape = CircleShape,
+                    color = Color(0xFF1A1038).copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .graphicsLayer { translationY = 7.dp.toPx() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Next category",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Icon(
+            imageVector = Icons.Outlined.KeyboardArrowDown,
+            contentDescription = "Scroll down for saved items",
+            tint = Color(0xFFA78BFA).copy(alpha = 0.70f),
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+@Composable
+private fun CenterWaterReflection(
+    categories: List<VaultCategory>,
+    pagerState: PagerState,
+    modifier: Modifier = Modifier
+) {
+    val count = categories.size
+    Canvas(modifier = modifier) {
+        val continuous = pagerState.currentPage + pagerState.currentPageOffsetFraction
+        val baseIndex = kotlin.math.floor(continuous).toInt()
+        val frac = (continuous - baseIndex).coerceIn(0f, 1f)
+
+        val catA = categories[((baseIndex % count) + count) % count]
+        val catB = categories[(((baseIndex + 1) % count) + count) % count]
+
+        val glowColor = colorLerp(catA.glowColor, catB.glowColor, frac)
+        val startColor = colorLerp(catA.gradientStart, catB.gradientStart, frac)
+        val endColor = colorLerp(catA.gradientEnd, catB.gradientEnd, frac)
+
+        val topHalfWidth = ((size.width - 152.dp.toPx()) / 2f).coerceAtLeast(size.width * 0.28f)
+        val flarePx = 42.dp.toPx()
+        val bottomHalfWidth = (topHalfWidth + flarePx).coerceAtMost(size.width * 0.48f)
+        val cx = size.width / 2f
+        val topLeft = cx - topHalfWidth
+        val topRight = cx + topHalfWidth
+        val bottomLeft = cx - bottomHalfWidth
+        val bottomRight = cx + bottomHalfWidth
+        val cornerRadius = 30.dp.toPx()
+
+        val reflectionPath = Path().apply {
+            moveTo(topLeft, cornerRadius)
+            quadraticTo(topLeft, 0f, topLeft + cornerRadius, 0f)
+            lineTo(topRight - cornerRadius, 0f)
+            quadraticTo(topRight, 0f, topRight, cornerRadius)
+            lineTo(bottomRight, size.height)
+            lineTo(bottomLeft, size.height)
+            close()
+        }
+
+        drawPath(
+            path = reflectionPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    glowColor.copy(alpha = 0.36f),
+                    startColor.copy(alpha = 0.22f),
+                    endColor.copy(alpha = 0.10f),
+                    Color.Transparent
+                )
+            )
+        )
+
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.32f),
+                    Color.Transparent
+                )
+            ),
+            start = Offset(topLeft + 14.dp.toPx(), 1.dp.toPx()),
+            end = Offset(topRight - 14.dp.toPx(), 1.dp.toPx()),
+            strokeWidth = 1.5.dp.toPx()
+        )
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.12f),
+                    Color.Transparent
+                )
+            ),
+            start = Offset(topLeft + 6.dp.toPx(), size.height * 0.26f),
+            end = Offset(topRight - 6.dp.toPx(), size.height * 0.26f),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    glowColor.copy(alpha = 0.16f),
+                    Color.Transparent
+                )
+            ),
+            start = Offset(bottomLeft + 24.dp.toPx(), size.height * 0.50f),
+            end = Offset(bottomRight - 24.dp.toPx(), size.height * 0.50f),
+            strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+@Composable
+private fun RecentlyViewedSectionHeader(
+    hasItems: Boolean,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                tint = Color(0xFFC4B5FD),
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "Recently Viewed",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+        if (hasItems) {
+            TextButton(onClick = onClear) {
+                Text(
+                    text = "Clear",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFB8A9E6)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentlyViewedEmptyCard(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF1A1038).copy(alpha = 0.68f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                tint = Color(0xFFA78BFA).copy(alpha = 0.72f),
+                modifier = Modifier.size(26.dp)
+            )
+            Text(
+                text = "Nothing here yet",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
+            )
+            Text(
+                text = "Copied text and opened documents will appear here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFB8A9E6),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentActivityRow(
+    activity: RecentActivity,
+    onCopyAgain: () -> Unit,
+    onOpenAttachment: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isCopiedText = activity.activityType == RecentActivityType.COPIED_TEXT
+    val subtext = if (isCopiedText) {
+        buildString {
+            append(activity.sourceCardTitle)
+            append(" · ")
+            append(activity.sourceCategory)
+            if (!activity.fieldLabel.isNullOrBlank()) {
+                append(" · ")
+                append(activity.fieldLabel)
+            }
+        }
+    } else {
+        activity.sourceCategory
+    }
+
+    Surface(
+        onClick = if (isCopiedText) onCopyAgain else onOpenAttachment,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF1D123D).copy(alpha = 0.74f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activity.activityType) {
+                RecentActivityType.COPIED_TEXT -> {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF6D28D9).copy(alpha = 0.28f),
+                        border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.35f)),
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.TextSnippet,
+                                contentDescription = "Copied text",
+                                tint = Color(0xFFDDD6FE),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                RecentActivityType.PDF_OPENED -> {
+                    RecentPdfThumbnail(
+                        uriString = activity.attachmentUri,
+                        modifier = Modifier.size(width = 44.dp, height = 52.dp)
+                    )
+                }
+
+                RecentActivityType.IMAGE_OPENED -> {
+                    RecentImageThumbnail(
+                        uriString = activity.attachmentUri,
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                val primaryTitle = when (activity.activityType) {
+                    RecentActivityType.COPIED_TEXT -> activity.copiedText.orEmpty()
+                    RecentActivityType.PDF_OPENED,
+                    RecentActivityType.IMAGE_OPENED -> activity.sourceCardTitle
+                }
+                Text(
+                    text = primaryTitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = if (isCopiedText) 2 else 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = subtext,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFB8A9E6),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (activity.activityType == RecentActivityType.PDF_OPENED) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFEF4444).copy(alpha = 0.22f)
+                        ) {
+                            Text(
+                                text = "PDF",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFCA5A5),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isCopiedText) {
+                IconButton(
+                    onClick = onCopyAgain,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "Copy text again",
+                        tint = Color(0xFFC4B5FD),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Open attachment",
+                    tint = Color(0xFFC4B5FD),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentPdfThumbnail(
+    uriString: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val primary = remember(uriString) { primaryAttachmentUri(uriString) }
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = primary) {
+        value = if (primary.isNullOrBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(primary)
+                    val pfd = if (uri.scheme == "file") {
+                        ParcelFileDescriptor.open(File(uri.path.orEmpty()), ParcelFileDescriptor.MODE_READ_ONLY)
+                    } else {
+                        context.contentResolver.openFileDescriptor(uri, "r")
+                    }
+                    pfd?.use { descriptor ->
+                        PdfRenderer(descriptor).use { renderer ->
+                            if (renderer.pageCount > 0) {
+                                renderer.openPage(0).use { page ->
+                                    val bmp = Bitmap.createBitmap(132, 160, Bitmap.Config.ARGB_8888)
+                                    bmp.eraseColor(android.graphics.Color.WHITE)
+                                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    bmp
+                                }
+                            } else {
+                                null
+                            }
+                        }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFEF4444).copy(alpha = 0.20f),
+        border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.35f))
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = "PDF preview",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.PictureAsPdf,
+                    contentDescription = "PDF document",
+                    tint = Color(0xFFFCA5A5),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentImageThumbnail(
+    uriString: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val primary = remember(uriString) { primaryAttachmentUri(uriString) }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFF2563EB).copy(alpha = 0.22f),
+        border = BorderStroke(1.dp, Color(0xFF93C5FD).copy(alpha = 0.32f))
+    ) {
+        if (primary.isNullOrBlank()) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Image,
+                    contentDescription = "Image",
+                    tint = Color(0xFFBFDBFE),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        } else {
+            AsyncImage(
+                model = remember(primary) {
+                    ImageRequest.Builder(context)
+                        .data(Uri.parse(primary))
+                        .size(128)
+                        .crossfade(true)
+                        .build()
+                },
+                contentDescription = "Image thumbnail",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+private fun isAttachmentAccessible(context: Context, uriString: String): Boolean {
+    val primary = primaryAttachmentUri(uriString) ?: return false
+    return runCatching {
+        val uri = Uri.parse(primary)
+        if (uri.scheme == "file") {
+            File(uri.path.orEmpty()).exists()
+        } else {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+        }
+    }.getOrDefault(false)
+}
+
+@Composable
+private fun CircularOrbitalIndicator(
+    categories: List<VaultCategory>,
+    pagerState: PagerState,
+    modifier: Modifier = Modifier
+) {
+    val count = categories.size
+    Canvas(
+        modifier = modifier
+            .width(148.dp)
+            .height(34.dp)
+    ) {
+        val centerX = size.width / 2f
+        val crestY = 11.dp.toPx()
+        val stepPx = 26.dp.toPx()
+        val dropFactor = 2.6.dp.toPx()
+
+        // Subtle curved orbital track fading toward both ends
+        val trackPath = Path().apply {
+            moveTo(centerX - 2.3f * stepPx, crestY + (2.3f * 2.3f) * dropFactor)
+            quadraticTo(
+                centerX,
+                crestY - (2.3f * 2.3f) * dropFactor * 0.45f,
+                centerX + 2.3f * stepPx,
+                crestY + (2.3f * 2.3f) * dropFactor
+            )
+        }
+        drawPath(
+            path = trackPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.24f),
+                    Color.Transparent
+                )
+            ),
+            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+        )
+
+        // Continuous orbital position (never jumps on wrap-around)
+        val continuousPage = pagerState.currentPage + pagerState.currentPageOffsetFraction
+        categories.forEachIndexed { index, category ->
+            var relPos = (index - continuousPage) % count
+            if (relPos > count / 2f) relPos -= count
+            if (relPos < -count / 2f) relPos += count
+
+            val absPos = relPos.absoluteValue
+            if (absPos <= 2.4f) {
+                val x = centerX + relPos * stepPx
+                val y = crestY + (relPos * relPos) * dropFactor
+                val edgeFade = if (absPos <= 1.6f) {
+                    1f
+                } else {
+                    lerp(1f, 0f, ((absPos - 1.6f) / 0.8f).coerceIn(0f, 1f))
+                }
+
+                val centerWeight = (1f - absPos.coerceIn(0f, 1f))
+                val dotRadius = lerp(2.8.dp.toPx(), 5.6.dp.toPx(), centerWeight)
+
+                if (centerWeight > 0.05f) {
+                    drawCircle(
+                        color = category.glowColor.copy(alpha = 0.42f * centerWeight),
+                        radius = dotRadius * 2.1f,
+                        center = Offset(x, y)
+                    )
+                }
+                drawCircle(
+                    color = category.glowColor.copy(alpha = lerp(0.55f, 1f, centerWeight) * edgeFade),
+                    radius = dotRadius,
+                    center = Offset(x, y)
+                )
+                if (centerWeight > 0.25f) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f * centerWeight),
+                        radius = dotRadius * 0.48f,
+                        center = Offset(x, y)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryCarouselCard(
+    category: VaultCategory,
+    itemCount: Int,
+    pagerState: PagerState,
+    page: Int,
+    onClick: () -> Unit
+) {
+    val isCentered = pagerState.currentPage == page
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(516.dp)
+            .zIndex(10f - ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue)
+            .graphicsLayer {
+                // Read continuous pager offset in graphics phase to avoid recomposition during swipe
+                val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                val absOffset = pageOffset.absoluteValue
+                val t1 = absOffset.coerceIn(0f, 1f)
+                val t2 = (absOffset - 1f).coerceIn(0f, 1f)
+
+                // True circular wheel arc: smooth cosine drop from the center crest
+                val angleRad = (pageOffset * 0.34f).coerceIn(-1.1f, 1.1f)
+                val arcRadiusPx = 360.dp.toPx()
+                translationY = (1f - cos(angleRad)) * arcRadiusPx
+
+                // Centre card is tallest (1.0x); side cards scale gracefully along the curve
+                scaleX = if (absOffset <= 1f) lerp(1.0f, 0.84f, t1) else lerp(0.84f, 0.74f, t2)
+                scaleY = if (absOffset <= 1f) lerp(1.0f, 0.78f, t1) else lerp(0.78f, 0.68f, t2)
+
+                // Fan side cards gracefully outwards from the top around a lower wheel pivot
+                transformOrigin = TransformOrigin(0.5f, 0.82f)
+                rotationZ = (-pageOffset * 7.2f).coerceIn(-15f, 15f)
+
+                // Subtle opposing Y-axis rotations; centre card faces user directly (0°)
+                val sign = if (pageOffset >= 0f) -1f else 1f
+                rotationY = if (absOffset <= 1f) {
+                    lerp(0f, sign * 9f, t1)
+                } else {
+                    lerp(sign * 9f, sign * 15f, t2)
+                }
+                cameraDistance = 13f * density
+
+                alpha = if (absOffset <= 1f) lerp(1.0f, 0.88f, t1) else lerp(0.88f, 0.74f, t2)
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(34.dp),
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = if (isCentered) 1.8.dp else 1.1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (isCentered) 0.75f else 0.35f),
+                        category.glowColor.copy(alpha = if (isCentered) 0.90f else 0.42f)
+                    )
+                )
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(404.dp)
+                .shadow(
+                    elevation = if (isCentered) 24.dp else 8.dp,
+                    shape = RoundedCornerShape(34.dp),
+                    spotColor = category.glowColor,
+                    ambientColor = category.glowColor
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                category.gradientStart,
+                                category.gradientEnd
+                            )
+                        )
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.28f)
+                            )
+                        )
+                    )
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val wave1 = Path().apply {
+                        moveTo(0f, h * 0.78f)
+                        cubicTo(w * 0.35f, h * 0.66f, w * 0.65f, h * 0.90f, w, h * 0.74f)
+                    }
+                    drawPath(
+                        path = wave1,
+                        color = Color.White.copy(alpha = if (isCentered) 0.28f else 0.14f),
+                        style = Stroke(width = 2.5f, cap = StrokeCap.Round)
+                    )
+                    val wave2 = Path().apply {
+                        moveTo(0f, h * 0.85f)
+                        cubicTo(w * 0.40f, h * 0.96f, w * 0.70f, h * 0.72f, w, h * 0.84f)
+                    }
+                    drawPath(
+                        path = wave2,
+                        color = category.glowColor.copy(alpha = if (isCentered) 0.45f else 0.20f),
+                        style = Stroke(width = 2f, cap = StrokeCap.Round)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = Color.White.copy(alpha = 0.18f),
+                        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.42f)),
+                        modifier = Modifier.size(112.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = category.icon,
+                                contentDescription = category.title,
+                                tint = Color.White,
+                                modifier = Modifier.size(60.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(26.dp))
+
+                    Text(
+                        text = category.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    AnimatedContent(
+                        targetState = itemCount,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = tween(240)) +
+                                slideInVertically(animationSpec = tween(240)) { it / 3 } +
+                                scaleIn(initialScale = 0.92f, animationSpec = tween(240)))
+                                .togetherWith(
+                                    fadeOut(animationSpec = tween(180)) +
+                                        slideOutVertically(animationSpec = tween(180)) { -it / 3 }
+                                )
+                        },
+                        label = "categoryItemCountAnim"
+                    ) { animatedCount ->
+                        Text(
+                            text = if (animatedCount == 1) "1 item" else "$animatedCount items",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.86f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        // Tight bottom-edge glow for side cards only (centre reflection is rendered smoothly by CenterWaterReflection)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .height(20.dp)
+                .graphicsLayer {
+                    val absOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+                    val sideWeight = ((absOffset - 0.35f) / 0.45f).coerceIn(0f, 1f)
+                    alpha = sideWeight * lerp(0.85f, 0.35f, (absOffset - 1f).coerceIn(0f, 1f))
+                }
+        ) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        category.glowColor.copy(alpha = 0.32f),
+                        Color.Transparent
+                    )
+                )
+            )
+        }
     }
 }
 
@@ -1742,7 +3177,7 @@ private fun PdfPreview(uri: Uri) {
     }
 
     if (bitmaps.isEmpty()) {
-        CircularProgressIndicator()
+        InformiaLoadingIndicator(statusText = "Preparing PDF...")
     } else {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(bitmaps) { bitmap ->
@@ -1858,7 +3293,7 @@ private fun TextPreview(uri: Uri) {
     }
 
     if (content == null) {
-        CircularProgressIndicator()
+        InformiaLoadingIndicator(statusText = "Loading text...")
     } else {
         Column(
             modifier = Modifier

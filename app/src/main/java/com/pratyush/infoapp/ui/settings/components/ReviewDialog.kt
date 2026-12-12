@@ -27,8 +27,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -372,10 +372,10 @@ private fun ReviewBottomSheetContent(
 
                 if (isSubmitting) {
 
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.4.dp,
-                        color = Color.White
+                    InformiaLoadingIndicator(
+                        size = 26.dp,
+                        indicatorColor = Color.White,
+                        contentDescription = "Submitting review"
                     )
 
                 } else {

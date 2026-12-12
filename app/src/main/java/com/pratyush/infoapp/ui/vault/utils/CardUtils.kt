@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import com.pratyush.infoapp.data.local.CardType
 import com.pratyush.infoapp.data.local.VaultCard
+import com.pratyush.infoapp.ui.vault.VaultCategory
 
 /**
  * Data class representing color tones for card styling.
@@ -107,9 +108,10 @@ fun toneFor(start: Long, end: Long): CardTone {
 }
 
 /**
- * Gets the appropriate icon for a given icon key.
+ * Gets the appropriate icon for a given category ID or legacy icon key.
  */
 fun iconFor(key: String): ImageVector {
+    VaultCategory.entries.firstOrNull { it.id == key }?.let { return it.icon }
     return iconOptions.firstOrNull { it.first == key }?.second ?: Icons.Outlined.Description
 }
 

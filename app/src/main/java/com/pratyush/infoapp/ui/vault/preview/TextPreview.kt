@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +50,7 @@ fun TextPreview(uri: Uri) {
     }
 
     if (content == null) {
-        CircularProgressIndicator()
+        InformiaLoadingIndicator(statusText = "Loading text...")
     } else {
         Card(
             modifier = Modifier

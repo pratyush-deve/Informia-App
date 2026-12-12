@@ -50,7 +50,6 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
@@ -97,13 +96,14 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.pratyush.infoapp.data.local.CardFieldType
 import com.pratyush.infoapp.data.local.CardType
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import com.pratyush.infoapp.ui.vault.CardEditorState
+import com.pratyush.infoapp.ui.vault.VaultCategory
 import com.pratyush.infoapp.ui.vault.components.ProfileAvatar
 import com.pratyush.infoapp.ui.vault.utils.FileType
 import com.pratyush.infoapp.ui.vault.utils.createTempImageUri
 import com.pratyush.infoapp.ui.vault.utils.getFileType
 import com.pratyush.infoapp.ui.vault.utils.gradientOptions
-import com.pratyush.infoapp.ui.vault.utils.iconOptions
 import com.pratyush.infoapp.utils.decodeImageUriGroup
 import com.pratyush.infoapp.utils.encodeImageUriGroup
 import com.pratyush.infoapp.utils.isImageUriGroup
@@ -119,8 +119,8 @@ fun CardEditScreen(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
     onTitleChange: (String) -> Unit,
-    onIconChange: (String) -> Unit,
     onGradientChange: (Long, Long) -> Unit,
+    onCategoryChange: (VaultCategory) -> Unit = {},
     onImageChange: (String?) -> Unit,
     onAddField: () -> Unit,
     onRemoveField: (Long) -> Unit,
@@ -272,7 +272,11 @@ fun CardEditScreen(
                 actions = {
                     if (state.isSaving) {
                         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                            InformiaLoadingIndicator(
+                                size = 24.dp,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                contentDescription = "Saving card"
+                            )
                         }
                     } else {
                         FilledIconButton(
@@ -391,6 +395,63 @@ fun CardEditScreen(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Save title"
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Category",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 1.dp
+                ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        VaultCategory.entries.forEach { category ->
+                            val selected = state.category == category
+                            Surface(
+                                onClick = { onCategoryChange(category) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    category.gradientStart.copy(alpha = 0.24f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) category.glowColor else Color.Transparent
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = category.icon,
+                                        contentDescription = null,
+                                        tint = if (selected) category.glowColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = category.title,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -537,24 +598,6 @@ fun CardEditScreen(
                 Text(text = "Card Style", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 14.sp), color = MaterialTheme.colorScheme.secondary)
                 Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 1.dp) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(text = "Icons: ${state.iconKey.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                iconOptions.forEach { (key, icon) ->
-                                    val selected = state.iconKey == key
-                                    Box(modifier = Modifier.size(56.dp)) {
-                                        Surface(onClick = { onIconChange(key) }, shape = CircleShape, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, tonalElevation = if (selected) 4.dp else 0.dp, modifier = Modifier.fillMaxSize()) {
-                                            Box(contentAlignment = Alignment.Center) { Icon(imageVector = icon, contentDescription = key, tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
-                                        }
-                                        if (selected) {
-                                            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface), modifier = Modifier.size(18.dp).align(Alignment.BottomEnd)) {
-                                                Icon(imageVector = Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(2.dp))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(text = "Colors", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -723,7 +766,11 @@ fun PreviewItemCard(
                 Box(modifier = Modifier.fillMaxSize().background(Color.White)) {
                     when {
                         pdfLoading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            InformiaLoadingIndicator(
+                                size = 32.dp,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                contentDescription = "Preparing PDF preview"
+                            )
                         }
                         pdfError -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -743,7 +790,11 @@ fun PreviewItemCard(
                             contentScale = ContentScale.Crop
                         )
                         else -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            InformiaLoadingIndicator(
+                                size = 32.dp,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                contentDescription = "Preparing PDF preview"
+                            )
                         }
                     }
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.pratyush.infoapp.data.VaultRepository
 import com.pratyush.infoapp.data.local.CardFieldType
 import com.pratyush.infoapp.data.local.CardType
+import com.pratyush.infoapp.data.local.RecentActivity
 import com.pratyush.infoapp.data.local.VaultCard
 import com.pratyush.infoapp.data.local.VaultField
 import kotlinx.coroutines.delay
@@ -38,6 +39,7 @@ data class CardEditorState(
     val gradientStart: Long = 0xFF355C7D,
     val gradientEnd: Long = 0xFF6C5B7B,
     val position: Int = 0,
+    val category: VaultCategory = VaultCategory.OTHERS,
     val fields: List<EditableField> = listOf(EditableField()),
     val isSaving: Boolean = false
 )
@@ -54,8 +56,22 @@ class VaultViewModel(
             initialValue = VaultUiState()
         )
 
+    val recentActivities: StateFlow<List<RecentActivity>> = repository.observeRecentActivities()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     private val _editorState = MutableStateFlow<CardEditorState?>(null)
     val editorState: StateFlow<CardEditorState?> = _editorState.asStateFlow()
+
+    private val _lastSavedCategory = MutableStateFlow<VaultCategory?>(null)
+    val lastSavedCategory: StateFlow<VaultCategory?> = _lastSavedCategory.asStateFlow()
+
+    fun consumeLastSavedCategory() {
+        _lastSavedCategory.value = null
+    }
 
     init {
         viewModelScope.launch {
@@ -63,16 +79,47 @@ class VaultViewModel(
         }
     }
 
-    fun startCreateCard() {
+    fun startCreateCard(defaultCategory: VaultCategory = VaultCategory.OTHERS) {
         _editorState.value = CardEditorState(
             title = "New Card",
             type = CardType.CUSTOM,
             iconKey = "document",
             gradientStart = 0xFF3A1C71,
             gradientEnd = 0xFFD76D77,
+            category = defaultCategory,
             fields = listOf(
                 EditableField(label = "Label", value = "")
             )
+        )
+    }
+
+    fun startCreateCardWithAttachments(
+        imageUri: String?,
+        extractedText: String? = null,
+        defaultCategory: VaultCategory = VaultCategory.OTHERS,
+        suggestedTitle: String = "New Card"
+    ) {
+        val initialFields = if (!extractedText.isNullOrBlank()) {
+            listOf(
+                EditableField(
+                    label = "Extracted Text",
+                    value = extractedText.trim(),
+                    fieldType = CardFieldType.MULTILINE
+                )
+            )
+        } else {
+            listOf(EditableField(label = "Label", value = ""))
+        }
+        _editorState.value = CardEditorState(
+            title = suggestedTitle,
+            type = CardType.CUSTOM,
+            iconKey = "document",
+            originalImageUri = null,
+            imageUri = imageUri,
+            gradientStart = 0xFF3A1C71,
+            gradientEnd = 0xFFD76D77,
+            category = defaultCategory,
+            fields = initialFields
         )
     }
 
@@ -87,6 +134,7 @@ class VaultViewModel(
             gradientStart = card.gradientStart,
             gradientEnd = card.gradientEnd,
             position = card.position,
+            category = card.toVaultCategory(),
             fields = card.fields.map { field ->
                 EditableField(
                     id = field.id.takeIf { it != 0L } ?: System.nanoTime(),
@@ -119,10 +167,12 @@ class VaultViewModel(
 
     fun updateTitle(title: String) = updateEditor { copy(title = title) }
 
-    fun updateIcon(iconKey: String) = updateEditor { copy(iconKey = iconKey) }
-
     fun updateGradient(start: Long, end: Long) = updateEditor {
         copy(gradientStart = start, gradientEnd = end)
+    }
+
+    fun updateCategory(category: VaultCategory) = updateEditor {
+        copy(category = category)
     }
 
     fun updateImage(uri: String?) = updateEditor { copy(imageUri = uri) }
@@ -160,6 +210,7 @@ class VaultViewModel(
                         gradientStart = editor.gradientStart,
                         gradientEnd = editor.gradientEnd,
                         position = editor.position,
+                        category = editor.category.id,
                         fields = editor.fields
                             .filter { it.label.isNotBlank() || it.value.isNotBlank() }
                             .mapIndexed { index, field ->
@@ -175,6 +226,7 @@ class VaultViewModel(
                 )
                 // Keep saving state visible for smooth transition
                 delay(800)
+                _lastSavedCategory.value = editor.category
                 // Navigate back FIRST while keeping screen alive
                 onSuccess()
                 // Small extra delay so NavHost transition settles
@@ -192,6 +244,50 @@ class VaultViewModel(
         viewModelScope.launch {
             repository.deleteCard(cardId)
             onSuccess()
+        }
+    }
+
+    fun recordCopiedText(card: VaultCard, field: VaultField) {
+        viewModelScope.launch {
+            repository.recordCopiedText(
+                card = card,
+                field = field,
+                categoryTitle = card.toVaultCategory().title
+            )
+        }
+    }
+
+    fun recordPdfOpened(card: VaultCard, uriString: String, fileName: String?) {
+        viewModelScope.launch {
+            repository.recordPdfOpened(
+                card = card,
+                uriString = uriString,
+                fileName = fileName,
+                categoryTitle = card.toVaultCategory().title
+            )
+        }
+    }
+
+    fun recordImageOpened(card: VaultCard, uriString: String, fileName: String?) {
+        viewModelScope.launch {
+            repository.recordImageOpened(
+                card = card,
+                uriString = uriString,
+                fileName = fileName,
+                categoryTitle = card.toVaultCategory().title
+            )
+        }
+    }
+
+    fun removeRecentActivity(activityId: Long) {
+        viewModelScope.launch {
+            repository.removeRecentActivity(activityId)
+        }
+    }
+
+    fun clearRecentActivities() {
+        viewModelScope.launch {
+            repository.clearRecentActivities()
         }
     }
 

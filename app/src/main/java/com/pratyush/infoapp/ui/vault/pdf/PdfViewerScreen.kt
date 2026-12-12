@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,7 +163,11 @@ fun PdfPageItem(
                     .height(200.dp),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                InformiaLoadingIndicator(
+                    contained = true,
+                    size = 48.dp,
+                    statusText = "Preparing PDF..."
+                )
             }
         } else {
             Image(

@@ -5,6 +5,9 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import com.pratyush.infoapp.data.local.CardFieldType
 import com.pratyush.infoapp.data.local.CardType
+import com.pratyush.infoapp.data.local.RecentActivity
+import com.pratyush.infoapp.data.local.RecentActivityEntity
+import com.pratyush.infoapp.data.local.RecentActivityType
 import com.pratyush.infoapp.data.local.VaultCard
 import com.pratyush.infoapp.data.local.VaultCardEntity
 import com.pratyush.infoapp.data.local.VaultDao
@@ -39,6 +42,7 @@ class VaultRepository(
                     gradientStart = relation.card.gradientStart,
                     gradientEnd = relation.card.gradientEnd,
                     position = relation.card.position,
+                    category = relation.card.category,
                     fields = relation.fields
                         .sortedBy { it.position }
                         .map { field ->
@@ -75,6 +79,7 @@ class VaultRepository(
             gradientStart = relation.card.gradientStart,
             gradientEnd = relation.card.gradientEnd,
             position = relation.card.position,
+            category = relation.card.category,
             fields = relation.fields
                 .sortedBy { it.position }
                 .map { field ->
@@ -103,7 +108,8 @@ class VaultRepository(
             imageUri = storedAttachment,
             gradientStart = card.gradientStart,
             gradientEnd = card.gradientEnd,
-            position = position
+            position = position,
+            category = card.category
         )
         val cardId = if (card.id == 0L) {
             dao.insertCard(entity)
@@ -124,6 +130,9 @@ class VaultRepository(
                 )
             }
         )
+        if (card.id != 0L && storedAttachment.isNullOrBlank()) {
+            dao.deleteAttachmentRecentActivities(card.id)
+        }
     }
 
     suspend fun deleteCard(cardId: Long) {
@@ -131,12 +140,124 @@ class VaultRepository(
         if (card != null) {
             deleteManagedAttachments(card.card.imageUri)
         }
+        dao.deleteRecentActivitiesForCard(cardId)
         dao.deleteFieldsForCard(cardId)
         dao.deleteCard(cardId)
     }
 
     suspend fun saveCardOrder(orderedIds: List<Long>) {
         dao.updateCardPositions(orderedIds)
+    }
+
+    fun observeRecentActivities(limit: Int = MAX_RECENT_ACTIVITIES): Flow<List<RecentActivity>> {
+        return dao.observeRecentActivities(limit).map { entities ->
+            entities.mapNotNull { entity ->
+                runCatching {
+                    RecentActivity(
+                        id = entity.id,
+                        activityType = RecentActivityType.valueOf(entity.activityType),
+                        resourceKey = entity.resourceKey,
+                        sourceCardId = entity.sourceCardId,
+                        sourceCardTitle = entity.sourceCardTitle,
+                        sourceCategory = entity.sourceCategory,
+                        fieldLabel = entity.fieldLabel,
+                        copiedText = entity.copiedText,
+                        attachmentUri = entity.attachmentUri,
+                        attachmentName = entity.attachmentName,
+                        timestamp = entity.timestamp
+                    )
+                }.getOrNull()
+            }
+        }
+    }
+
+    suspend fun recordCopiedText(
+        card: VaultCard,
+        field: VaultField,
+        categoryTitle: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        val text = field.value.trim()
+        if (text.isBlank()) return
+        val resourceKey = "copy:${card.id}:${field.id}"
+        upsertRecent(
+            RecentActivityEntity(
+                id = dao.getRecentActivityByKey(resourceKey)?.id ?: 0L,
+                activityType = RecentActivityType.COPIED_TEXT.name,
+                resourceKey = resourceKey,
+                sourceCardId = card.id,
+                sourceCardTitle = card.title,
+                sourceCategory = categoryTitle,
+                fieldLabel = field.label.ifBlank { null },
+                copiedText = text,
+                timestamp = nowMillis
+            )
+        )
+    }
+
+    suspend fun recordPdfOpened(
+        card: VaultCard,
+        uriString: String,
+        fileName: String?,
+        categoryTitle: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (uriString.isBlank()) return
+        val resourceKey = "pdf:${card.id}:$uriString"
+        upsertRecent(
+            RecentActivityEntity(
+                id = dao.getRecentActivityByKey(resourceKey)?.id ?: 0L,
+                activityType = RecentActivityType.PDF_OPENED.name,
+                resourceKey = resourceKey,
+                sourceCardId = card.id,
+                sourceCardTitle = card.title,
+                sourceCategory = categoryTitle,
+                attachmentUri = uriString,
+                attachmentName = fileName?.takeIf { it.isNotBlank() } ?: "PDF Document",
+                timestamp = nowMillis
+            )
+        )
+    }
+
+    suspend fun recordImageOpened(
+        card: VaultCard,
+        uriString: String,
+        fileName: String?,
+        categoryTitle: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (uriString.isBlank()) return
+        val resourceKey = "img:${card.id}:$uriString"
+        upsertRecent(
+            RecentActivityEntity(
+                id = dao.getRecentActivityByKey(resourceKey)?.id ?: 0L,
+                activityType = RecentActivityType.IMAGE_OPENED.name,
+                resourceKey = resourceKey,
+                sourceCardId = card.id,
+                sourceCardTitle = card.title,
+                sourceCategory = categoryTitle,
+                attachmentUri = uriString,
+                attachmentName = fileName?.takeIf { it.isNotBlank() } ?: "Image",
+                timestamp = nowMillis
+            )
+        )
+    }
+
+    suspend fun removeRecentActivity(activityId: Long) {
+        dao.deleteRecentActivity(activityId)
+    }
+
+    suspend fun clearRecentActivities() {
+        dao.clearRecentActivities()
+    }
+
+    private suspend fun upsertRecent(entity: RecentActivityEntity) {
+        dao.upsertRecentActivity(entity)
+        dao.trimRecentActivitiesToLimit(MAX_RECENT_ACTIVITIES)
+    }
+
+    companion object {
+        const val MAX_RECENT_ACTIVITIES = 5
     }
 
     private fun persistAttachment(

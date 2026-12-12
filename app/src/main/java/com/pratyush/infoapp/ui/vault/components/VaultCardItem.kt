@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.pratyush.infoapp.data.local.VaultCard
 import com.pratyush.infoapp.data.local.VaultField
 import com.pratyush.infoapp.data.local.CardType
+import com.pratyush.infoapp.ui.vault.toVaultCategory
 import com.pratyush.infoapp.ui.vault.utils.CardTone
 import com.pratyush.infoapp.ui.vault.utils.toneFor
 import com.pratyush.infoapp.ui.vault.utils.canShare
@@ -61,7 +62,8 @@ fun VaultCardItem(
     card: VaultCard,
     onEditCard: () -> Unit,
     onFieldCopied: () -> Unit,
-    onOpenPreview: () -> Unit
+    onOpenPreview: () -> Unit,
+    onRecordCopiedField: (VaultField) -> Unit = {}
 ) {
     val tone = remember(card.gradientStart, card.gradientEnd) {
         toneFor(card.gradientStart, card.gradientEnd)
@@ -134,11 +136,14 @@ fun VaultCardItem(
                     card.fields.forEach { field ->
                         FieldRow(
                             field = field,
-                            onFieldCopied = onFieldCopied,
+                            onFieldCopied = {
+                                onFieldCopied()
+                                onRecordCopiedField(field)
+                            },
                             tone = tone,
                             startColor = card.gradientStart,
                             endColor = card.gradientEnd,
-                            iconKey = card.iconKey
+                            iconKey = card.toVaultCategory().id
                         )
                     }
                 }

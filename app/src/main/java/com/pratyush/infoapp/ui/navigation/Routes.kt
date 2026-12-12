@@ -7,6 +7,9 @@ object Routes {
     const val ABOUT = "settings/about"
     const val UPDATES = "settings/updates"
     const val REORDER = "reorder"
+    const val CATEGORY = "category"
+
+    fun category(categoryId: String): String = "$CATEGORY/$categoryId"
     
     fun cardEdit(cardId: Long? = null): String {
         return if (cardId != null && cardId != 0L) {

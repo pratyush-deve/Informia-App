@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.pratyush.infoapp.data.local.VaultCard
-import com.pratyush.infoapp.ui.vault.utils.iconOptions
+import com.pratyush.infoapp.ui.vault.toVaultCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -342,7 +342,7 @@ fun ReorderScreen(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
 
-                        val icon = remember(card.iconKey) { getCardIcon(card.iconKey) }
+                        val icon = remember(card.category, card.type) { card.toVaultCategory().icon }
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
@@ -363,8 +363,4 @@ fun ReorderScreen(
             }
         }
     }
-}
-
-private fun getCardIcon(iconKey: String): ImageVector {
-    return iconOptions.firstOrNull { it.first == iconKey }?.second ?: Icons.Filled.Person
 }

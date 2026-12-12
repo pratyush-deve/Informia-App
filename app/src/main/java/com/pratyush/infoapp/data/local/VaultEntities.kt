@@ -2,6 +2,7 @@ package com.pratyush.infoapp.data.local
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
@@ -14,7 +15,8 @@ data class VaultCardEntity(
     val imageUri: String? = null,
     val gradientStart: Long,
     val gradientEnd: Long,
-    val position: Int = 0
+    val position: Int = 0,
+    val category: String? = null
 )
 
 @Entity(tableName = "vault_fields")
@@ -34,4 +36,25 @@ data class CardWithFields(
         entityColumn = "cardId"
     )
     val fields: List<VaultFieldEntity>
+)
+
+@Entity(
+    tableName = "recent_activities",
+    indices = [
+        Index(value = ["resourceKey"], unique = true),
+        Index(value = ["timestamp"])
+    ]
+)
+data class RecentActivityEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val activityType: String,
+    val resourceKey: String,
+    val sourceCardId: Long,
+    val sourceCardTitle: String,
+    val sourceCategory: String,
+    val fieldLabel: String? = null,
+    val copiedText: String? = null,
+    val attachmentUri: String? = null,
+    val attachmentName: String? = null,
+    val timestamp: Long
 )

@@ -56,8 +56,8 @@ import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.Color
+import com.pratyush.infoapp.ui.components.InformiaLoadingIndicator
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.pratyush.infoapp.data.local.VaultCard
@@ -258,7 +258,10 @@ fun CardMedia(
                                                 .heightIn(max = 300.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CircularProgressIndicator()
+                                            InformiaLoadingIndicator(
+                                                statusText = "Preparing PDF...",
+                                                textColor = tone.content
+                                            )
                                         }
                                     }
 
@@ -480,10 +483,10 @@ private fun CollapsedPreviewButton(
                 }
 
                 fileType == FileType.PDF && pdfLoading -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = tone.content.copy(alpha = 0.85f)
+                    InformiaLoadingIndicator(
+                        size = 24.dp,
+                        indicatorColor = tone.content.copy(alpha = 0.85f),
+                        contentDescription = "Loading PDF thumbnail"
                     )
                 }
 

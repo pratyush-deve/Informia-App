@@ -24,9 +24,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.fragment.app.FragmentActivity
 import com.pratyush.infoapp.data.settings.SettingsRepository
 import com.pratyush.infoapp.di.VaultAppContainer
@@ -40,6 +42,8 @@ import com.pratyush.infoapp.ui.settings.SettingsViewModel
 import com.pratyush.infoapp.ui.theme.InfoAppTheme
 import com.pratyush.infoapp.ui.updates.UpdateRepository
 import com.pratyush.infoapp.ui.updates.UpdatesScreen
+import com.pratyush.infoapp.ui.vault.CategoryScreen
+import com.pratyush.infoapp.ui.vault.VaultCategory
 import com.pratyush.infoapp.ui.vault.VaultScreen
 import com.pratyush.infoapp.ui.vault.VaultViewModel
 import com.pratyush.infoapp.ui.vault.editor.CardEditScreen
@@ -66,7 +70,9 @@ class MainActivity : FragmentActivity() {
                 val navController = rememberNavController()
                 val lifecycleOwner = LocalLifecycleOwner.current
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                val recentActivities by viewModel.recentActivities.collectAsStateWithLifecycle()
                 val editorState by viewModel.editorState.collectAsStateWithLifecycle()
+                val lastSavedCategory by viewModel.lastSavedCategory.collectAsStateWithLifecycle()
                 val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
                 val updateGateState by updateRepository.state.collectAsStateWithLifecycle()
                 var appLocked by rememberSaveable { mutableStateOf(false) }
@@ -143,6 +149,7 @@ class MainActivity : FragmentActivity() {
                             }
                             VaultScreen(
                                 uiState = uiState,
+                                recentActivities = recentActivities,
                                 onCreateCard = {
                                     viewModel.startCreateCard()
                                     navController.navigate(Routes.CARD_EDIT)
@@ -158,7 +165,58 @@ class MainActivity : FragmentActivity() {
                                     navController.navigate(Routes.SETTINGS) {
                                         launchSingleTop = true
                                     }
+                                },
+                                onOpenCategory = { category ->
+                                    navController.navigate(Routes.category(category.id)) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                lastSavedCategory = lastSavedCategory,
+                                onConsumeLastSavedCategory = viewModel::consumeLastSavedCategory,
+                                onRecordCopiedText = viewModel::recordCopiedText,
+                                onRecordPdfOpened = viewModel::recordPdfOpened,
+                                onRecordImageOpened = viewModel::recordImageOpened,
+                                onRemoveRecentActivity = viewModel::removeRecentActivity,
+                                onClearRecentActivities = viewModel::clearRecentActivities,
+                                onCreateCardWithAttachments = { uriString, extractedText, suggestedTitle ->
+                                    viewModel.startCreateCardWithAttachments(
+                                        imageUri = uriString,
+                                        extractedText = extractedText,
+                                        suggestedTitle = suggestedTitle
+                                    )
+                                    navController.navigate(Routes.CARD_EDIT)
                                 }
+                            )
+                        }
+
+                        composable(
+                            route = Routes.CATEGORY + "/{categoryId}",
+                            arguments = listOf(
+                                navArgument("categoryId") {
+                                    type = NavType.StringType
+                                }
+                            )
+                        ) { backStackEntry ->
+                            val categoryId = backStackEntry.arguments?.getString("categoryId")
+                            val category = VaultCategory.fromId(categoryId)
+                            CategoryScreen(
+                                category = category,
+                                cards = uiState.cards,
+                                onBack = { navController.popBackStack() },
+                                onCreateCard = {
+                                    viewModel.startCreateCard(defaultCategory = category)
+                                    navController.navigate(Routes.CARD_EDIT)
+                                },
+                                onEditCard = { card ->
+                                    viewModel.startEditing(card)
+                                    navController.navigate(Routes.cardEdit(card.id))
+                                },
+                                onDeleteCard = { card ->
+                                    viewModel.deleteCard(card.id)
+                                },
+                                onRecordCopiedText = viewModel::recordCopiedText,
+                                onRecordPdfOpened = viewModel::recordPdfOpened,
+                                onRecordImageOpened = viewModel::recordImageOpened
                             )
                         }
 
@@ -195,8 +253,8 @@ class MainActivity : FragmentActivity() {
                                         navController.popBackStack()
                                     },
                                     onTitleChange = viewModel::updateTitle,
-                                    onIconChange = viewModel::updateIcon,
                                     onGradientChange = viewModel::updateGradient,
+                                    onCategoryChange = viewModel::updateCategory,
                                     onImageChange = viewModel::updateImage,
                                     onAddField = viewModel::addField,
                                     onRemoveField = viewModel::removeField,
