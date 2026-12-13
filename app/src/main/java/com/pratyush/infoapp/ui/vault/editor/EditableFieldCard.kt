@@ -1,5 +1,6 @@
 package com.pratyush.infoapp.ui.vault.editor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,12 +40,14 @@ fun EditableFieldCard(
     onLabelChange: (String) -> Unit,
     onValueChange: (String) -> Unit,
     onTypeChange: (CardFieldType) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    borderColor: Color = Color.Transparent
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        tonalElevation = 1.dp,
+        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null
     ) {
         Column(
             modifier = Modifier
