@@ -925,15 +925,18 @@ fun CardEditScreen(
                         }
                     }
                 } else {
-                    state.fields.forEach { field ->
+                    state.fields.forEachIndexed { index, field ->
                         AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.95f), exit = fadeOut() + scaleOut(targetScale = 0.95f)) {
                             EditableFieldCard(
                                 field = field,
+                                fieldIndex = index,
                                 onLabelChange = { onFieldLabelChange(field.id, it) },
                                 onValueChange = { onFieldValueChange(field.id, it) },
                                 onTypeChange = { onFieldTypeChange(field.id, it) },
                                 onRemove = { onRemoveField(field.id) },
-                                borderColor = faintBorderColor
+                                borderColor = faintBorderColor,
+                                accentColor = chipContainerColor,
+                                accentContentColor = chipContentColor
                             )
                         }
                     }

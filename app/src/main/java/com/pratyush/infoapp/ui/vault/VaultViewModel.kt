@@ -176,7 +176,7 @@ class VaultViewModel(
             gradientEnd = 0xFFD76D77,
             category = defaultCategory,
             fields = listOf(
-                EditableField(label = "Label", value = "")
+                EditableField(label = "", value = "")
             )
         )
     }
@@ -196,7 +196,7 @@ class VaultViewModel(
                 )
             )
         } else {
-            listOf(EditableField(label = "Label", value = ""))
+            listOf(EditableField(label = "", value = ""))
         }
         _editorState.value = CardEditorState(
             title = suggestedTitle,

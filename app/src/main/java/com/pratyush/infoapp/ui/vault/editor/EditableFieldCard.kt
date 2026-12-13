@@ -6,138 +6,228 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ClearAll
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import com.pratyush.infoapp.data.local.CardFieldType
 import com.pratyush.infoapp.ui.vault.EditableField
 
 @Composable
 fun EditableFieldCard(
     field: EditableField,
+    fieldIndex: Int = 0,
     onLabelChange: (String) -> Unit,
     onValueChange: (String) -> Unit,
     onTypeChange: (CardFieldType) -> Unit,
     onRemove: () -> Unit,
-    borderColor: Color = Color.Transparent
+    borderColor: Color = Color.Transparent,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentContentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
+    val resolvedBorderColor = if (borderColor != Color.Transparent) {
+        borderColor
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
-        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null
+        border = BorderStroke(1.dp, resolvedBorderColor),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top Header Strip: Field 1, Field 2, ...
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
                 Text(
-                    text = "Field",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Field ${fieldIndex + 1}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = accentColor
                 )
-                IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = "Remove field",
-                        tint = MaterialTheme.colorScheme.error
-                    )
+            }
+
+            HorizontalDivider(color = resolvedBorderColor, thickness = 1.dp)
+
+            // Middle Body
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                OutlinedTextField(
+                    value = field.label,
+                    onValueChange = onLabelChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Label") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = resolvedBorderColor,
+                        focusedLabelColor = accentColor,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    singleLine = true
+                )
+
+                OutlinedTextField(
+                    value = field.value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Value") },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accentColor,
+                        unfocusedBorderColor = resolvedBorderColor,
+                        focusedLabelColor = accentColor,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ),
+                    keyboardOptions = keyboardOptionsFor(field.fieldType),
+                    singleLine = field.fieldType != CardFieldType.MULTILINE,
+                    minLines = if (field.fieldType == CardFieldType.MULTILINE) 2 else 1,
+                    maxLines = if (field.fieldType == CardFieldType.MULTILINE) 4 else 1
+                )
+
+                SegmentedTypeSelector(
+                    selectedType = field.fieldType,
+                    onTypeChange = onTypeChange,
+                    accentColor = accentColor,
+                    accentContentColor = accentContentColor
+                )
+
+                if (field.fieldType == CardFieldType.TEXT || field.fieldType == CardFieldType.MULTILINE) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Multiline",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Switch(
+                            checked = field.fieldType == CardFieldType.MULTILINE,
+                            onCheckedChange = { isChecked ->
+                                onTypeChange(if (isChecked) CardFieldType.MULTILINE else CardFieldType.TEXT)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = accentContentColor,
+                                checkedTrackColor = accentColor
+                            )
+                        )
+                    }
                 }
             }
 
-            TextField(
-                value = field.label,
-                onValueChange = onLabelChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Label") },
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
-                ),
-                singleLine = true
-            )
+            HorizontalDivider(color = resolvedBorderColor, thickness = 1.dp)
 
-            TextField(
-                value = field.value,
-                onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Value") },
-                shape = RoundedCornerShape(16.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
-                ),
-                keyboardOptions = keyboardOptionsFor(field.fieldType),
-                singleLine = field.fieldType != CardFieldType.MULTILINE,
-                minLines = if (field.fieldType == CardFieldType.MULTILINE) 2 else 1,
-                maxLines = if (field.fieldType == CardFieldType.MULTILINE) 4 else 1
-            )
-
-            SegmentedTypeSelector(
-                selectedType = field.fieldType,
-                onTypeChange = onTypeChange
-            )
-
-            if (field.fieldType == CardFieldType.TEXT || field.fieldType == CardFieldType.MULTILINE) {
+            // Bottom Action Strip: Clear | Delete
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Multiline",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Switch(
-                        checked = field.fieldType == CardFieldType.MULTILINE,
-                        onCheckedChange = { isChecked ->
-                            onTypeChange(if (isChecked) CardFieldType.MULTILINE else CardFieldType.TEXT)
+                        .weight(1f)
+                        .background(accentColor.copy(alpha = 0.14f))
+                        .clickable {
+                            onLabelChange("")
+                            onValueChange("")
                         }
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ClearAll,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = accentColor
+                    )
+                }
+
+                VerticalDivider(
+                    color = resolvedBorderColor,
+                    thickness = 1.dp,
+                    modifier = Modifier.fillMaxHeight()
+                )
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.16f))
+                        .clickable(onClick = onRemove)
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Delete",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -145,11 +235,14 @@ fun EditableFieldCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SegmentedTypeSelector(
     selectedType: CardFieldType,
     onTypeChange: (CardFieldType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    accentContentColor: Color = MaterialTheme.colorScheme.onPrimary
 ) {
     val options = listOf(
         "Text" to CardFieldType.TEXT,
@@ -164,45 +257,39 @@ fun SegmentedTypeSelector(
     }
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
     ) {
-        options.forEach { (label, type) ->
+        options.forEachIndexed { index, (label, type) ->
             val isSelected = activeOption == type
-            val backgroundColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                Color.Transparent
-            }
-            val contentColor = if (isSelected) {
-                MaterialTheme.colorScheme.onPrimary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(backgroundColor)
-                    .clickable {
-                        if (type == CardFieldType.TEXT && selectedType == CardFieldType.MULTILINE) {
-                            onTypeChange(CardFieldType.MULTILINE)
-                        } else {
-                            onTypeChange(type)
-                        }
+            ToggleButton(
+                checked = isSelected,
+                onCheckedChange = {
+                    if (type == CardFieldType.TEXT && selectedType == CardFieldType.MULTILINE) {
+                        onTypeChange(CardFieldType.MULTILINE)
+                    } else {
+                        onTypeChange(type)
                     }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
+                },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.toggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = accentColor,
+                    checkedContentColor = accentContentColor
+                ),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = contentColor
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
